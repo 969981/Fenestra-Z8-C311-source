@@ -1,5 +1,6 @@
 > [!WARNING]
 > 刷入其他固件前，请先从相机存储卡删除所有 Fenestra 插件及其配置文件。
+> 请保留 `FENESTRA/` 文件夹。
 
 # Fenestra Z8 C3.11 公开源码版
 
