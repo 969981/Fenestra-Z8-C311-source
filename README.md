@@ -1,3 +1,6 @@
+> [!WARNING]
+> 刷入其他固件前，请先从相机存储卡删除所有 Fenestra 插件及其配置文件。
+
 # Fenestra Z8 C3.11 公开源码版
 
 Fenestra 的 Nikon Z 8 C3.11 移植。这里提供核心、WLM SDK、功能插件、Windows 调试工作台和本地构建工具的源码。
