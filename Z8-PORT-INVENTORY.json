@@ -687,7 +687,7 @@
     "verify_source.py": "2b0935bb1788687c85e8a6afbcb36420114939d95f80be814a9fea3ca80823e2",
     "verify_z8_source.py": "183f15cb17620550c6509ac596630067a0ff8213dfad7904029b0835478c1297",
     "启动Z8调试工作台.cmd": "1e5e54f63ea56a2715b5d63cfaae99384abcde298de63593c9263fe50b7f7da2",
-    "SOURCE-INVENTORY.json": "2af120bd7aed02b87af7c83788a114c02ae9688b5ef95e83c35f9576678c4795",
+    "SOURCE-INVENTORY.json": "3a4b6b629b032bc2904f925c687619bf9f1ca65e53269a9e8bd6bc13d7f2a2f3",
     "docs/releases/wlm-current-20261128-manifest.json": "cb544bfff6bff6da279d4bd7d8f1078cf1a00f346a1f6d6cbb588c07afb2ffde",
     "docs/releases/wlm-current-20261128-verification.json": "b9f0241ae823d0e40341ed6fca144ab22773707c4e03623d1e227436452e1dfc",
     "docs/releases/wlm-current-20261128.md": "035763b2e11f0648e094423a5a7a5d005689ff5f03e1c263fd56f88136bd471f",
@@ -696,6 +696,15 @@
     "tests/test_photo_crop_shutdown.py": "39880f3b865d45338305ca07a71e57102dddfe5aaff039885b0ff074692c6751",
     "tests/test_z8_wlm_cold_scan.c": "d7cceea2339b915c2db2486b27a2264a6eb6a6b0a0aa6d98ed4f9bf6acf787fb",
     "scripts/prepare_sp_af_toolkit.py": "d5b01686c4bd4116cd4aae6804cbc10048614b1e801865cb44005b21fcb6807f",
-    "vendor/SP-z8-spd-v36lite.lock.json": "96b6b7c37c6c77242771a549efcf33b93d7dfa67892453ddc49fb51e435db577"
+    "vendor/SP-z8-spd-v36lite.lock.json": "96b6b7c37c6c77242771a549efcf33b93d7dfa67892453ddc49fb51e435db577",
+    "host/data/sp-af-arena.json": "210bf7adc097a2bd471cc0dd19cdc5cad3c1c28ef3671e1248690872162323b0",
+    "host/data/sp-af-extracted.json": "c25ae2b55282e9c5c6d1939a4ee94bfc2d6ac3088a11c0e59d32fd6157440da9",
+    "host/data/sp-af-patches.json": "77961e4f946fe6a5653b1ba241f11f81d4e8ca10833b8a7cb9057930bc15a40e",
+    "host/data/sp-af-persist.json": "2d3ee478c345ac9bbf6036d75ab2b9eae676cda951a1d74568466a81d2dc8dbc",
+    "host/data/sp-af-slotmap.json": "b75ed704d9429469665fd9a0441a06f09295d20bbc658e7c637f571b4eb36680",
+    "modules/sp_af/module.c": "0f207c04e26e7348409ecccf06a5f2a4f11776fb59c47370d43adc4bc68dc7c9",
+    "nativepacks/sp_af/component_entry.S": "7fe5dc09b7020032b066158dd9fd1c170b4b71edf567fbf5e88eed4bbb781f99",
+    "nativepacks/sp_af/sp_af.ld": "4965b5b8f5e880713289c932e9790420a0ba8f4c879016b0caa8fc36dc96499c",
+    "nativepacks/sp_af/write_handler.S": "2d3c723b810406c4c6da36dd7e1af901f9812a56895c48e2e9dec2dd88ba6f74"
   }
 }

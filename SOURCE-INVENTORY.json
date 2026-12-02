@@ -367,6 +367,31 @@
       "sha256": "257c35278bb24f0c022905b49d821eb43a57461e3b6af1a9e442c08857f2ce6c"
     },
     {
+      "path": "host/data/sp-af-arena.json",
+      "bytes": 23968,
+      "sha256": "210bf7adc097a2bd471cc0dd19cdc5cad3c1c28ef3671e1248690872162323b0"
+    },
+    {
+      "path": "host/data/sp-af-extracted.json",
+      "bytes": 23745,
+      "sha256": "c25ae2b55282e9c5c6d1939a4ee94bfc2d6ac3088a11c0e59d32fd6157440da9"
+    },
+    {
+      "path": "host/data/sp-af-patches.json",
+      "bytes": 10655,
+      "sha256": "77961e4f946fe6a5653b1ba241f11f81d4e8ca10833b8a7cb9057930bc15a40e"
+    },
+    {
+      "path": "host/data/sp-af-persist.json",
+      "bytes": 10679,
+      "sha256": "2d3ee478c345ac9bbf6036d75ab2b9eae676cda951a1d74568466a81d2dc8dbc"
+    },
+    {
+      "path": "host/data/sp-af-slotmap.json",
+      "bytes": 4211,
+      "sha256": "b75ed704d9429469665fd9a0441a06f09295d20bbc658e7c637f571b4eb36680"
+    },
+    {
       "path": "host/data/z8-stock-simplified-chinese.json",
       "bytes": 9399,
       "sha256": "c3164e1b6f059cbb2f6cac3cdd4dc3e7da244d886771fb4369762a2badaee7fe"
@@ -1612,6 +1637,11 @@
       "sha256": "8e6d34460b39644b89162c18b8a81f8ddf224d3715201a8cda1ed17fa27a9196"
     },
     {
+      "path": "modules/sp_af/module.c",
+      "bytes": 12528,
+      "sha256": "0f207c04e26e7348409ecccf06a5f2a4f11776fb59c47370d43adc4bc68dc7c9"
+    },
+    {
       "path": "nativepacks/feature_controls/README.md",
       "bytes": 8158,
       "sha256": "516f93e320c8ef3f4c1e8c3ce309a20cab69e09ce9b2f1b4f4170dbbc151fd73"
@@ -1675,6 +1705,21 @@
       "path": "nativepacks/feature_controls/tests/test_precapture_subscription.c",
       "bytes": 3150,
       "sha256": "e652f9f1f33a86f1180de0ccb54dada9f69456a18c070c91268c90e73ef8bff5"
+    },
+    {
+      "path": "nativepacks/sp_af/component_entry.S",
+      "bytes": 4220,
+      "sha256": "7fe5dc09b7020032b066158dd9fd1c170b4b71edf567fbf5e88eed4bbb781f99"
+    },
+    {
+      "path": "nativepacks/sp_af/sp_af.ld",
+      "bytes": 750,
+      "sha256": "4965b5b8f5e880713289c932e9790420a0ba8f4c879016b0caa8fc36dc96499c"
+    },
+    {
+      "path": "nativepacks/sp_af/write_handler.S",
+      "bytes": 1612,
+      "sha256": "2d3c723b810406c4c6da36dd7e1af901f9812a56895c48e2e9dec2dd88ba6f74"
     },
     {
       "path": "nativepacks/wlm_controls/README.md",

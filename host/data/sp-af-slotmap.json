@@ -1,0 +1,152 @@
+{
+ "schema": "fenestra.sp-af-slotmap/v1",
+ "slot": "0x409b0000",
+ "size": 65536,
+ "limit": "0x409c0000",
+ "image_flag": "EXEC",
+ "image": {
+  "records": 1,
+  "begin": "0x0",
+  "end": "0x2110",
+  "bytes": 8464,
+  "flag": "EXEC",
+  "pages": 3,
+  "rule": "一条 IMAGE 记录从槽位基址覆盖到最后一个区间的末尾 0x2110：三段 arena、组件入口、写入处理器、提取代码与字面量池连续落在其中，区间之间的空隙写零（底座同为零）。只占三页，不铺满 64 KiB；0x2110 之后留空，留给以后的区。"
+ },
+ "note": "槽位布局契约。偏移都相对槽位基址 0x409B0000。区间互斥，区间与空闲区间一起铺满 64 KiB，总长不超 64 KiB。IMAGE 记录一条，覆盖 0x0 到 0x2110（见 image），标志 EXEC；每一页的标志与该标志一致。",
+ "regions": [
+  {
+   "name": "shim",
+   "offset": "0x0",
+   "size": 924,
+   "flag": "EXEC",
+   "owner": "task5",
+   "source": "arena_v35.bin+0x0",
+   "note": "producer shim，入口由补丁 entry_S1_producer 的 bl 指入。"
+  },
+  {
+   "name": "component_entry",
+   "offset": "0x3e0",
+   "size": 192,
+   "flag": "EXEC",
+   "owner": "task5",
+   "source": "nativepacks/sp_af/component_entry.S",
+   "note": "组件入口（component_entry.S 汇编），FxNativePackEntry 入口，初始化例程在内，照 fx_wlm_locale_entry 先例。在用 176 字节，预留区到 0x4A0，上限 192 字节；胶囊 entry 指向槽位加 0x3E0。"
+  },
+  {
+   "name": "write_handler",
+   "offset": "0x4a0",
+   "size": 40,
+   "flag": "EXEC",
+   "owner": "task5",
+   "source": "nativepacks/sp_af/write_handler.S",
+   "covers": [
+    "0x3e0",
+    "0x500"
+   ],
+   "note": "写入处理器（write_handler.S 汇编），绑定地址 SLOT 加 0x4A0，经 fx_sdk_call_frame 以 FX_CALL_AAPCS64 调用。0x3E0 到 0x500 整段覆盖 SP 的 toggle stub 区（原 116 字节 stub 加 172 字节 NOP 填充），由组件入口、处理器与 NOP 填充铺满。"
+  },
+  {
+   "name": "z9_slice",
+   "offset": "0x500",
+   "size": 6224,
+   "flag": "EXEC",
+   "owner": "task5",
+   "source": "arena_v35.bin+0x500",
+   "note": "Z9 5.30 producer 切片。"
+  },
+  {
+   "name": "dualbox_stub",
+   "offset": "0x1d50",
+   "size": 96,
+   "flag": "EXEC",
+   "owner": "task5",
+   "source": "arena_v35.bin+0x1d50",
+   "note": "双框 stub，入口由补丁 entry_S2_dualbox_E 的 b 指入。"
+  },
+  {
+   "name": "extracted_code",
+   "offset": "0x2000",
+   "size": 260,
+   "flag": "EXEC",
+   "owner": "task6",
+   "align": 4,
+   "items": [
+    "engine_gate"
+   ],
+   "note": "提取代码从 0x2000 起，4 字节对齐，按 sp-af-extracted.json 的 segments 顺序放置；再增段时接在前一段之后向上对齐到 4。"
+  },
+  {
+   "name": "literal_pool",
+   "offset": "0x2108",
+   "size": 8,
+   "flag": "EXEC",
+   "owner": "task6",
+   "note": "掩码基址字面量，按 sp-af-extracted.json 的 literals 物化。"
+  }
+ ],
+ "literal_pools": [
+  {
+   "name": "mask_base",
+   "region": "literal_pool",
+   "offset": "0x2108",
+   "size": 8,
+   "value": "0x0a03d49d04",
+   "flag": "EXEC",
+   "page": "0x409b2000",
+   "consumer_page": "0x409b2000",
+   "rule": "字面量池与读它的代码同页时同标志；独立成页时该页的标志与所在 IMAGE 记录一致。"
+  }
+ ],
+ "pages": [
+  {
+   "page": "0x409b0000",
+   "flag": "EXEC"
+  },
+  {
+   "page": "0x409b1000",
+   "flag": "EXEC"
+  },
+  {
+   "page": "0x409b2000",
+   "flag": "EXEC"
+  }
+ ],
+ "free": [
+  [
+   "0x39c",
+   "0x3e0"
+  ],
+  [
+   "0x4c8",
+   "0x500"
+  ],
+  [
+   "0x1db0",
+   "0x2000"
+  ],
+  [
+   "0x2104",
+   "0x2108"
+  ],
+  [
+   "0x2110",
+   "0x10000"
+  ]
+ ],
+ "rules": {
+  "extracted_code_base": "0x2000",
+  "alignment": 4,
+  "max_total": 65536,
+  "write_handler_entry": "0x4a0",
+  "exclusivity": "任两个区间的地址范围不相交；空闲区间也不与区间相交。",
+  "literal_pool": "字面量池放在读它的代码同一页（同 EXEC 标志），或放在独立页并保持该页标志与 IMAGE 记录一致。",
+  "component_entry_offset": "0x3e0",
+  "component_entry_reserved": 192,
+  "write_handler_size": 40
+ },
+ "evidence": {
+  "doc": "docs/plugins/sp_af-addresses.md",
+  "section": "槽位布局契约"
+ }
+}

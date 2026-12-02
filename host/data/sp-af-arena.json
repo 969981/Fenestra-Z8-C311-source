@@ -1,0 +1,694 @@
+{
+  "schema": "fenestra.sp-af-arena/v1",
+  "slot": "0x409b0000",
+  "note": "arena 搬迁契约。SP 把 arena_v35.bin 放在 0x401E4000；本路线整体搬进槽位 0x409B0000，三段相对布局不变，所以 blob 内部的 PC 相对分支保持原编码。要改写的只有离开 blob 的分支（35 条，逐条按下表重算偏移、绝对目标不变）与 0x3E0 到 0x500 这一段（原 toggle stub，由本仓库自写的初始化例程与写入处理器替换）。搬迁 blob 由构建期装配：arena_v35.bin 加下表 35 个改写字，再加两个汇编产物与 NOP 填充，总长仍是 7600 字节，作为槽位 IMAGE 记录的前 7600 字节。本文件不含代码字节，字节数据构建期从 vendor 目录读。",
+  "source": {
+    "vendor": "vendor/SP-z8-spd-v36lite",
+    "file": "data/arena_v35.bin",
+    "sha256": "68f01f1cb9df467ce8a9a8d3dc25545c4d7c3fd85529c8fcf5ffb1fa07b0b86f",
+    "bytes": 7600,
+    "sp_load_address": "0x401e4000",
+    "note": "SP 镜像把 arena 放在 0x401E4000（补丁 entry_S1_producer 的 sp_target）。blob 里没有 ADRP、ADR、LDR 字面量，也没有指向自身的寄存器拼址，所以能整体搬到任意 4 字节对齐的位置。"
+  },
+  "segments": [
+    {
+      "name": "shim",
+      "offset": "0x0",
+      "size": 924,
+      "slot_offset": "0x0",
+      "source": "arena_v35.bin+0x0"
+    },
+    {
+      "name": "z9_slice",
+      "offset": "0x500",
+      "size": 6224,
+      "slot_offset": "0x500",
+      "source": "arena_v35.bin+0x500"
+    },
+    {
+      "name": "dualbox_stub",
+      "offset": "0x1d50",
+      "size": 96,
+      "slot_offset": "0x1d50",
+      "source": "arena_v35.bin+0x1d50"
+    }
+  ],
+  "dropped": {
+    "toggle_stub": {
+      "offset": "0x3e0",
+      "end": "0x454",
+      "bytes": 116,
+      "decision": "drop",
+      "first_word": "b8745ac9",
+      "last_word": "14357428",
+      "note": "SP 的 toggle stub：加 0x3E0 的 ldr w9,[x22,w20,uxtw #2] 起，到加 0x450 的 b 0x40F414F0 止，共 29 条指令。它经 0x40F414F0 进入不移植的勾选页路径，并用三条 movz/movk 拼出掩码地址 0xA03D49D08（加 0x3F8 到 0x400）。整段丢弃，由初始化例程与写入处理器覆盖。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "arena 三段的布局与 toggle stub 边界"
+      }
+    },
+    "fill": [
+      {
+        "begin": "0x39c",
+        "end": "0x3e0",
+        "word": "d503201f",
+        "action": "keep"
+      },
+      {
+        "begin": "0x454",
+        "end": "0x500",
+        "word": "d503201f",
+        "action": "replace"
+      }
+    ],
+    "note": "两段 NOP 填充：shim 之后 0x39C 到 0x3E0 的 68 字节原样保留（属于 shim 区之后、处理器区之前的空闲段）；stub 之后 0x454 到 0x500 的 172 字节随整段一起被替换。"
+  },
+  "branches": {
+    "count": 35,
+    "internal_count": 430,
+    "rule": "判据只看目标：目标是三段并集之内的分支是段内分支，源与目标一起搬，编码不变；目标在三段并集之外的分支是段外分支，逐条重算。重算用 host/z8_native_capsule.py 的 branch_word(source=槽位加偏移, target=绝对目标, linked=是否 BL)，只改 imm26，opcode 位不变。应用前先核对 old_word 与 arena 在该偏移处的字相同。",
+    "cross_segment": [
+      {
+        "at": "0x260",
+        "segment": "shim",
+        "kind": "bl",
+        "old_word": "940000a8",
+        "target": "0x401e4500",
+        "slot_target": "0x409b0500",
+        "action": "keep",
+        "note": "shim 调 Z9 切片入口（arena 加 0x500）。它跨出 shim 段但仍在 blob 内，相对位移 0x2A0 不变，编码保持原样。这是三段里唯一一条跨段的 BL。"
+      }
+    ],
+    "reencode": [
+      {
+        "segment": "shim",
+        "offset": "0x35c",
+        "kind": "b",
+        "old_word": "1430fcd5",
+        "sp_target": "0x40e236b0",
+        "target": "0x40e236b0",
+        "new_word": "1411ccd5",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "shim",
+        "offset": "0x368",
+        "kind": "b",
+        "old_word": "1430fcd2",
+        "sp_target": "0x40e236b0",
+        "target": "0x40e236b0",
+        "new_word": "1411ccd2",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "shim",
+        "offset": "0x374",
+        "kind": "b",
+        "old_word": "1430fccf",
+        "sp_target": "0x40e236b0",
+        "target": "0x40e236b0",
+        "new_word": "1411cccf",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "shim",
+        "offset": "0x380",
+        "kind": "b",
+        "old_word": "1430fccc",
+        "sp_target": "0x40e236b0",
+        "target": "0x40e236b0",
+        "new_word": "1411cccc",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x5fc",
+        "kind": "bl",
+        "old_word": "942f4c15",
+        "sp_target": "0x40db7650",
+        "target": "0x40db7650",
+        "new_word": "94101c15",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x604",
+        "kind": "bl",
+        "old_word": "9430b439",
+        "sp_target": "0x40e116e8",
+        "target": "0x40e116e8",
+        "new_word": "94118439",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x68c",
+        "kind": "bl",
+        "old_word": "9430687b",
+        "sp_target": "0x40dfe878",
+        "target": "0x40dfe878",
+        "new_word": "9411387b",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x6ac",
+        "kind": "bl",
+        "old_word": "9430b40f",
+        "sp_target": "0x40e116e8",
+        "target": "0x40e116e8",
+        "new_word": "9411840f",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x8c0",
+        "kind": "bl",
+        "old_word": "94306850",
+        "sp_target": "0x40dfea00",
+        "target": "0x40dfea00",
+        "new_word": "94113850",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x9c8",
+        "kind": "bl",
+        "old_word": "94307cfa",
+        "sp_target": "0x40e03db0",
+        "target": "0x40e03db0",
+        "new_word": "94114cfa",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xa0c",
+        "kind": "bl",
+        "old_word": "9430b337",
+        "sp_target": "0x40e116e8",
+        "target": "0x40e116e8",
+        "new_word": "94118337",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xb10",
+        "kind": "bl",
+        "old_word": "9430679e",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "9411379e",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xb38",
+        "kind": "bl",
+        "old_word": "94306794",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "94113794",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xb5c",
+        "kind": "bl",
+        "old_word": "94306747",
+        "sp_target": "0x40dfe878",
+        "target": "0x40dfe878",
+        "new_word": "94113747",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xb7c",
+        "kind": "bl",
+        "old_word": "94306783",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "94113783",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xbac",
+        "kind": "bl",
+        "old_word": "94306777",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "94113777",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xd10",
+        "kind": "bl",
+        "old_word": "943066da",
+        "sp_target": "0x40dfe878",
+        "target": "0x40dfe878",
+        "new_word": "941136da",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xdd0",
+        "kind": "bl",
+        "old_word": "94310012",
+        "sp_target": "0x40e24e18",
+        "target": "0x40e24e18",
+        "new_word": "9411d012",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xde0",
+        "kind": "bl",
+        "old_word": "943066a6",
+        "sp_target": "0x40dfe878",
+        "target": "0x40dfe878",
+        "new_word": "941136a6",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xde8",
+        "kind": "bl",
+        "old_word": "943066ac",
+        "sp_target": "0x40dfe898",
+        "target": "0x40dfe898",
+        "new_word": "941136ac",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xe68",
+        "kind": "bl",
+        "old_word": "9430b220",
+        "sp_target": "0x40e116e8",
+        "target": "0x40e116e8",
+        "new_word": "94118220",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xf08",
+        "kind": "bl",
+        "old_word": "94307a0e",
+        "sp_target": "0x40e03740",
+        "target": "0x40e03740",
+        "new_word": "94114a0e",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xf78",
+        "kind": "bl",
+        "old_word": "94306640",
+        "sp_target": "0x40dfe878",
+        "target": "0x40dfe878",
+        "new_word": "94113640",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xf90",
+        "kind": "bl",
+        "old_word": "9430663a",
+        "sp_target": "0x40dfe878",
+        "target": "0x40dfe878",
+        "new_word": "9411363a",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0xf9c",
+        "kind": "bl",
+        "old_word": "9430663f",
+        "sp_target": "0x40dfe898",
+        "target": "0x40dfe898",
+        "new_word": "9411363f",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x101c",
+        "kind": "bl",
+        "old_word": "943079c9",
+        "sp_target": "0x40e03740",
+        "target": "0x40e03740",
+        "new_word": "941149c9",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x1024",
+        "kind": "bl",
+        "old_word": "94306659",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "94113659",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x10b8",
+        "kind": "bl",
+        "old_word": "943079a2",
+        "sp_target": "0x40e03740",
+        "target": "0x40e03740",
+        "new_word": "941149a2",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x10c0",
+        "kind": "bl",
+        "old_word": "94306632",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "94113632",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x11d4",
+        "kind": "bl",
+        "old_word": "9430795b",
+        "sp_target": "0x40e03740",
+        "target": "0x40e03740",
+        "new_word": "9411495b",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x11dc",
+        "kind": "bl",
+        "old_word": "943065eb",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "941135eb",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x1a1c",
+        "kind": "bl",
+        "old_word": "94307749",
+        "sp_target": "0x40e03740",
+        "target": "0x40e03740",
+        "new_word": "94114749",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x1a24",
+        "kind": "bl",
+        "old_word": "943063d9",
+        "sp_target": "0x40dfe988",
+        "target": "0x40dfe988",
+        "new_word": "941133d9",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "z9_slice",
+        "offset": "0x1cdc",
+        "kind": "bl",
+        "old_word": "94307703",
+        "sp_target": "0x40e038e8",
+        "target": "0x40e038e8",
+        "new_word": "94114703",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      },
+      {
+        "segment": "dualbox_stub",
+        "offset": "0x1dac",
+        "kind": "b",
+        "old_word": "14067d47",
+        "sp_target": "0x403852c8",
+        "target": "0x403852c8",
+        "new_word": "17e74d47",
+        "evidence": {
+          "doc": "docs/plugins/sp_af-addresses.md",
+          "section": "段外分支清单（35 条）"
+        }
+      }
+    ]
+  },
+  "area": {
+    "begin": "0x3e0",
+    "end": "0x500",
+    "fill_word": "d503201f",
+    "layout": [
+      {
+        "name": "init",
+        "offset": "0x3e0",
+        "end": "0x490",
+        "note": "初始化例程单元，176 字节：入口 140 字节、event 回调 24 字节、pending 回调 8 字节、context 字 4 字节。"
+      },
+      {
+        "name": "pad",
+        "offset": "0x490",
+        "end": "0x4a0",
+        "note": "NOP 填充 16 字节：初始化例程的保留区到 0x4A0 为止，处理器地址因此是常量。"
+      },
+      {
+        "name": "write_handler",
+        "offset": "0x4a0",
+        "end": "0x4c8",
+        "note": "写入处理器，40 字节。"
+      },
+      {
+        "name": "pad",
+        "offset": "0x4c8",
+        "end": "0x500",
+        "note": "NOP 填充 56 字节，到 Z9 切片入口为止。"
+      }
+    ],
+    "evidence": {
+      "doc": "docs/plugins/sp_af-addresses.md",
+      "section": "0x3E0 到 0x500 的覆盖"
+    },
+    "slotmap_regions": [
+      "component_entry",
+      "write_handler"
+    ]
+  },
+  "init": {
+    "name": "sp_af_init",
+    "role": "component_entry",
+    "offset": "0x3e0",
+    "slot_address": "0x409b03e0",
+    "reserved": 192,
+    "size": 176,
+    "source": "nativepacks/sp_af/component_entry.S",
+    "abi": {
+      "type": "FxNativePackEntry",
+      "header": "include/fenestra_native_pack.h",
+      "call": "x0 = const FxNativePackHost *，x1 = FxNativePackExports *，返回 w0 = FxResult；装载器在全部 IMAGE 记录封存并回读之后同步调用（src/capsule.c 的 stage_entry 到 src/pack_registry.c 的 fx_pack_registry_stage）。",
+      "host_check": "x0、x1 非空，host->abi 等于 1，host->bytes 不小于 40；否则返回 FX_ARGUMENT（1），不写任何东西。",
+      "exports": {
+        "abi": 1,
+        "bytes": 56,
+        "provider_count": 0,
+        "symbol_count": 0,
+        "providers": 0,
+        "symbols": 0,
+        "context": "0x409b048c",
+        "event": "0x409b046c",
+        "pending": "0x409b0484",
+        "note": "空导出表：无 provider、无 symbol。event 对 1 到 6 六个注册表事件返回 FX_OK，其余返回 FX_ARGUMENT；pending 返回 0。context 是单元内一个 4 字节零字。三者都在槽位的 EXEC 区内，满足装载器的 code_pointer 与 data_pointer 检查。"
+      }
+    },
+    "marker_address": "0xa03d49d04",
+    "marker": "0x3146415a",
+    "photo_address": "0xa03d49d08",
+    "photo_default": "0x5f0",
+    "video_address": "0xa03d49d0c",
+    "video_default": "0x6f0",
+    "semantics": "读 0xA03D49D04。不等于 0x3146415A 时直写三个字：0xA03D49D08 = 0x5F0、0xA03D49D0C = 0x6F0、0xA03D49D04 = 0x3146415A。写入顺序是照片、视频、标记：两个掩码先写，标记最后写，标记是提交点（裁定 U-4）。装载在任一次写入之后被打断，至多留下「标记缺失」，不会出现「标记在场而掩码未写」，下次冷启动重新初始化。等于时不写，用户的全关状态（标记在场、两字为零）保持。每次冷启动装载发布时执行一次。",
+    "registers": "只写 x0、x9 到 x12 与 w0、w11；不碰栈，不碰 x19 到 x29 与 x30。三条 ADR 是单元里仅有的非分支 PC 相对字，由 sp_af.ld 在链接期按最终地址解析。",
+    "evidence": {
+      "doc": "docs/plugins/sp_af-addresses.md",
+      "section": "初始化例程（组件入口）"
+    }
+  },
+  "write_handler": {
+    "name": "sp_af_write_handler",
+    "offset": "0x4a0",
+    "slot_address": "0x409b04a0",
+    "size": 40,
+    "source": "nativepacks/sp_af/write_handler.S",
+    "mask_base": "0xa03d49d08",
+    "photo_bits": "0x5ff",
+    "video_bits": "0x6f1",
+    "registers": "只写 x0、x1、x9 到 x11；不碰栈，不碰 x19 到 x29 与 x30。无 PC 相对字，位置无关。",
+    "evidence": {
+      "doc": "docs/plugins/sp_af-addresses.md",
+      "section": "写入处理器与调用约定"
+    }
+  },
+  "calling_convention": {
+    "write": {
+      "path": "fx_sdk_call_frame(client, api, binding, &frame)",
+      "header": "include/fenestra_sdk.h",
+      "binding": {
+        "kind": "FX_BIND_FUNCTION (1)",
+        "abi": "FX_CALL_AAPCS64 (5)",
+        "bytes": 0,
+        "flags": 0,
+        "address": "0x409b04a0",
+        "address_rule": "SLOT 加 0x4A0，常量，不依赖构建顺序"
+      },
+      "frame": {
+        "abi": 1,
+        "bytes": 560,
+        "flags": 0,
+        "stack_bytes": 0,
+        "reserved": 0,
+        "integer[0]": "照片字新值（u32，高 32 位被处理器丢弃）",
+        "integer[1]": "视频字新值（u32，高 32 位被处理器丢弃）"
+      },
+      "handler_abi": "x0 = 照片字，x1 = 视频字。处理器先各自按位集过滤（AND，照片 0x5FF、视频 0x6F1，32 位运算顺带清高半），再直写 [0xA03D49D08] 与 [0xA03D49D0C]，返回 x0 = 过滤后的照片字、x1 = 过滤后的视频字。",
+      "reply": "reply.value[0]、reply.value[1] 就是处理器的 x0、x1（fx_platform_invoke_native 把 frame.result 搬到 reply.value）；reply.data 另带回整份 560 字节 frame，result[0..1] 在偏移 480。",
+      "example": "输入 0xFFFFFFFF、0xFFFFFFFF：写入 0x5FF 与 0x6F1，返回 (0x5FF, 0x6F1)。输入 0、0：写入 0 与 0，返回 (0, 0)，全零是合法值。",
+      "context": "模块的服务上下文：fx_platform_invoke_native 在 EL1 同步调用 fx_native_aapcs64，由它 blr 进绑定地址。"
+    },
+    "read": {
+      "path": "TABLE 读绑定，FX_BIND_COPY 语义",
+      "binding": {
+        "kind": "FX_BIND_TABLE (2)",
+        "abi": "FX_CALL_BYTES (2)",
+        "bytes": 8,
+        "flags": "FX_BIND_READ (1)",
+        "address": "0xa03d49d08"
+      },
+      "rule": "前端读到原始两字（照片在偏移 0，视频在偏移 4）后按位集自行过滤；处理器不参与读路径。"
+    },
+    "effects": "引擎门每次执行都重读掩码、无缓存，处理器不做原厂行刷新，前端页刷新由前端自理。"
+  },
+  "assembly": {
+    "llvm": "../../tools/LLVM-19.1.5-Linux-X64/bin",
+    "target": "aarch64-none-elf",
+    "sources": [
+      "nativepacks/sp_af/component_entry.S",
+      "nativepacks/sp_af/write_handler.S"
+    ],
+    "linker_script": "nativepacks/sp_af/sp_af.ld",
+    "steps": [
+      "clang --target=aarch64-none-elf -c nativepacks/sp_af/component_entry.S -o component_entry.o",
+      "clang --target=aarch64-none-elf -c nativepacks/sp_af/write_handler.S -o write_handler.o",
+      "ld.lld -m aarch64elf --no-dynamic-linker -T nativepacks/sp_af/sp_af.ld component_entry.o write_handler.o -o sp_af_entry.elf",
+      "llvm-objcopy -O binary --only-section=.text.sp_af_init sp_af_entry.elf init.bin（176 字节，槽位加 0x3E0）",
+      "llvm-objcopy -O binary --only-section=.text.sp_af_write_handler sp_af_entry.elf write_handler.bin（40 字节，槽位加 0x4A0）",
+      "搬迁 blob = arena_v35.bin；逐条写入 reencode 的 new_word（先核对 old_word）；[0x3E0, 0x500) = init.bin 右侧 NOP 填充到 0x4A0，接 write_handler.bin，再 NOP 填充到 0x500。"
+    ],
+    "note": "汇编产物是构建输出，不进 git。运行 ld.lld 19.1.5 前先 source ../../tools/env.sh（libxml2 垫片）。",
+    "evidence": {
+      "doc": "docs/plugins/sp_af-addresses.md",
+      "section": "0x3E0 到 0x500 的覆盖"
+    }
+  }
+}

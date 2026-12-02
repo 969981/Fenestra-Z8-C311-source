@@ -1,0 +1,613 @@
+{
+ "schema": "fenestra.sp-af-extracted/v1",
+ "slot": "0x409b0000",
+ "target": {
+  "base": "0x40160000",
+  "stock_main_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",
+  "foundation_main_sha256": "0e0114267ef82caf78b7795a470192b434528ec0f4a8a6b031d1a003c4c63dfd",
+  "sp_main_sha256": "84c9b6f66dcd33dacfe89fe98ca61249df79e88c8d6b01cbdab727ac73df493f",
+  "preimage": "foundation"
+ },
+ "source": {
+  "vendor": "vendor/SP-z8-spd-v36lite",
+  "release_tag": "v36-lite",
+  "spans": "data/af0447-spans-lite.json",
+  "spans_sha256": "3fceb7fc1a269e9db3600f9a32e6d40a6708c49e217b009e102854e9db6fe2ad",
+  "big_span": {
+   "file_offset": "0xdd911c",
+   "va": "0x40f3911c",
+   "length": 41680
+  },
+  "jump_table_span": {
+   "file_offset": "0x4d694b0",
+   "va": "0x44ec94b0",
+   "length": 11584,
+   "entries": 1448
+  },
+  "page_data_span": {
+   "file_offset": "0x3119498",
+   "va": "0x43279498",
+   "length": 5564
+  },
+  "core_lite": {
+   "hooks": 33,
+   "references_into_big_span": 0
+  }
+ },
+ "rearranged_region": {
+  "begin": "0x40f3911c",
+  "end": "0x40f433ec",
+  "note": "重排区就是大 span：stock 分发器函数 0x40F3911C 到 0x40F433EC。区外的 stock 代码不动。"
+ },
+ "dispatcher": {
+  "stock_entry": "0x40f3911c",
+  "stock_end": "0x40f433ec",
+  "stock_epilogue": "0x40f433e0",
+  "sp_entry": "0x40f3911c",
+  "sp_end": "0x40f41028",
+  "sp_epilogue": "0x40f4101c",
+  "sp_literal_pool": "0x40f41028",
+  "decision": "revert_to_stock",
+  "alignment": {
+   "stock_words": 10420,
+   "sp_words": 8131,
+   "matched": 8128,
+   "identical": 5354,
+   "folds": 763,
+   "branch_b": 923,
+   "branch_bl": 859,
+   "branch_bcond": 229,
+   "internal_targets": 1151,
+   "external_targets": [
+    {
+     "kind": "b",
+     "target": "0x41012d68",
+     "count": 1
+    },
+    {
+     "kind": "bl",
+     "target": "0x40f23244",
+     "count": 96
+    },
+    {
+     "kind": "bl",
+     "target": "0x41012c84",
+     "count": 763
+    }
+   ],
+   "mismatches": 0,
+   "dropped_chain_words": 2289
+  },
+  "exceptions": [
+   {
+    "stock_words": [
+     "0x40f3aa74",
+     "0x40f3aa78",
+     "0x40f3aa7c"
+    ],
+    "sp_words": [
+     "0x40f3a8d0",
+     "0x40f3a8d4",
+     "0x40f3a8d8"
+    ],
+    "kind": "table_base",
+    "stock_value": "0xa02a60668",
+    "sp_value": "0x4327a9c0",
+    "decision": "revert_to_stock",
+    "note": "模板分发点（stock 0x40F3AA60 一带）的表基址：stock 读 RAM 0xA02A60668（模板 0x44ECB668 的开机副本），SP 改读 ROM 0x4327A9C0（页面数据 span 里的五项副本）。这是 SP 改写模板带来的连带改动。本路线模板保持 stock，分发器整函数回退，不提取。"
+   }
+  ],
+  "purpose": "SP 把 stock 分发器压缩重排：763 组四条的 movz/movk 拼地址折成一条 LDR 读字面量池，859 条回尾声的 B 改指新尾声。逐指令对齐表明压缩后的函数与 stock 等价，唯一例外是表基址。原厂代码不重排，本函数回退 stock。",
+  "evidence": {
+   "doc": "docs/plugins/sp_af-addresses.md",
+   "section": "分发器：压缩重排与 stock 等价"
+  }
+ },
+ "template": {
+  "rom": "0x44ecb668",
+  "ram": "0xa02a60668",
+  "entries": 5,
+  "sp_rom_copy": "0x4327a9c0",
+  "decision": "keep_stock",
+  "handlers": [
+   {
+    "index": 0,
+    "stock": "0x40f3aa8c",
+    "sp": "0x40f3a8e8",
+    "stock_words": 10,
+    "sp_words": 7,
+    "verdict": "equivalent",
+    "effect": "x1 = 0xA02A616B0; w0 = 0x6002876; w2 = 0xdc6; bl 0x41012C84; str w0, [x19, 0xa78]; b epilogue",
+    "evidence": {
+     "doc": "docs/plugins/sp_af-addresses.md",
+     "section": "模板五个目标函数的等价性判定"
+    }
+   },
+   {
+    "index": 1,
+    "stock": "0x40f3c600",
+    "sp": "0x40f3be98",
+    "stock_words": 11,
+    "sp_words": 8,
+    "verdict": "equivalent",
+    "effect": "x1 = 0xA02A616B0; w0 = 0x6002877; w2 = 0xde1; bl 0x41012C84; str w0, [x19, 0xa9c]; b epilogue",
+    "evidence": {
+     "doc": "docs/plugins/sp_af-addresses.md",
+     "section": "模板五个目标函数的等价性判定"
+    }
+   },
+   {
+    "index": 2,
+    "stock": "0x40f3c62c",
+    "sp": "0x40f3beb8",
+    "stock_words": 11,
+    "sp_words": 8,
+    "verdict": "equivalent",
+    "effect": "x1 = 0xA02A616B0; w0 = 0x6002878; w2 = 0xde7; bl 0x41012C84; str w0, [x19, 0xaa4]; b epilogue",
+    "evidence": {
+     "doc": "docs/plugins/sp_af-addresses.md",
+     "section": "模板五个目标函数的等价性判定"
+    }
+   },
+   {
+    "index": 3,
+    "stock": "0x40f3c658",
+    "sp": "0x40f3bed8",
+    "stock_words": 11,
+    "sp_words": 8,
+    "verdict": "equivalent",
+    "effect": "x1 = 0xA02A616B0; w0 = 0x6002879; w2 = 0xded; bl 0x41012C84; str w0, [x19, 0xaac]; b epilogue",
+    "evidence": {
+     "doc": "docs/plugins/sp_af-addresses.md",
+     "section": "模板五个目标函数的等价性判定"
+    }
+   },
+   {
+    "index": 4,
+    "stock": "0x40f3c684",
+    "sp": "0x40f3bef8",
+    "stock_words": 11,
+    "sp_words": 8,
+    "verdict": "equivalent",
+    "effect": "x1 = 0xA02A616B0; w0 = 0x600287a; w2 = 0xdf3; bl 0x41012C84; str w0, [x19, 0xab4]; b epilogue",
+    "evidence": {
+     "doc": "docs/plugins/sp_af-addresses.md",
+     "section": "模板五个目标函数的等价性判定"
+    }
+   }
+  ],
+  "sp_rewrite_not_ported": {
+   "va": "0x44ecb668",
+   "entries": 5,
+   "words": 6,
+   "note": "SP 把模板五项改写成私有运行期配置（首项打包 magic 与照片默认值，次项是视频默认值，其余三项清零），分发器改读 ROM 副本。零默认设计下不移植：模板保持 stock 的五个函数指针。"
+  },
+  "evidence": {
+   "doc": "docs/plugins/sp_af-addresses.md",
+   "section": "模板五个目标函数的等价性判定"
+  }
+ },
+ "jump_table": {
+  "span_file_offset": "0x4d694b0",
+  "va": "0x44ec94b0",
+  "entries": 1448,
+  "entries_differing_from_stock": 1446,
+  "entries_to_compacted_handlers": 1441,
+  "distinct_handler_targets": 803,
+  "entries_equivalent_by_alignment": 1441,
+  "template_entries_not_ported": 5,
+  "entries_same_as_stock": 2,
+  "template_rewrite_words": 6,
+  "records": [],
+  "record_rule": "对 1,448 项逐项比较：SP 值等于 stock 值的项不出记录；SP 值指向压缩后分发器的项，若该处理块经逐指令对齐与 stock 对应块等价，则回退 stock、不出记录；只有最终新值仍不等于 stock 值的项才出一条记录，新值只能是 stock 地址或槽位地址。模板五项不移植，也不出记录。本路线三项都满足前两种情形，记录集为空。",
+  "merge_rule": "若记录集非空：相邻索引且新值连续递增 8 字节的表项合并为一条 POINTER 记录，记录字段为起始项地址、项数、新值序列；合并后新值仍须逐项等于 stock 地址或槽位地址。单项记录也是 POINTER 记录，长度 8 字节。",
+  "ram_copy": "stock 分发器经 39 个 br x8 分发点读 39 个 RAM 表（基址从 0xA02A5E4B0 到 0xA02A611A8）。39 个基址与跳转表 span 内的 ROM 地址一一对应，差值都是 0x9bdb95000（例：ROM 0x44ECB668 对应 RAM 0xA02A60668），与开机时整块拷贝一致；拷贝例程本身没有逐条追。本路线 ROM 表区与分发器都是 stock 字节，RAM 副本随之相同。",
+  "evidence": {
+   "doc": "docs/plugins/sp_af-addresses.md",
+   "section": "跳转表重定"
+  }
+ },
+ "segments": [
+  {
+   "name": "engine_gate",
+   "verdict": "not_equivalent_new_code",
+   "kind": "code",
+   "span_file_offset": "0xdd911c",
+   "span_offset": "0x7fe4",
+   "va": "0x40f41100",
+   "length": 260,
+   "slot_offset": "0x2000",
+   "entry": true,
+   "reached_from": [
+    {
+     "via": "gate_patch",
+     "site": "0x40f18ddc"
+    }
+   ],
+   "purpose": "引擎门：按 AF 区域模式号（w0）取一个位，与运行期掩码字（照片或视频，按 w24 选域）相与，位置起时 w11 取 w10（候选有效类型），否则取 0。SP 新写的代码，stock 没有对应函数，整段提取进槽位。门是叶子代码，没有 BL。",
+   "external_references": [
+    {
+     "at": "0x100",
+     "kind": "B",
+     "sp_target": "0x40f18dfc",
+     "target": "0x40f18dfc",
+     "action": "reencode",
+     "note": "门的出口，回到 stock 函数 0x40F18554 的 0x40F18DFC。stock 代码不动，目标地址不变；构建期按槽位位置重算这条 B 的偏移。"
+    }
+   ],
+   "evidence": {
+    "doc": "docs/plugins/sp_af-addresses.md",
+    "section": "提取段：引擎门"
+   }
+  }
+ ],
+ "literals": [
+  {
+   "name": "mask_base",
+   "value": "0xa03d49d04",
+   "sp_va": "0x40f41208",
+   "slot_offset": "0x2108",
+   "size": 8,
+   "consumer": {
+    "segment": "engine_gate",
+    "at": "0xe4",
+    "kind": "LDR (literal)",
+    "displacement": "0x24"
+   },
+   "purpose": "掩码基址字面量。值与 SP 相同，与登记的 MASK_BASE 相同。构建期按本清单在槽位加 0x2108 写入 8 字节；门内 0x40F411E4 的 LDR 保持原编码（PC 相对位移 0x24），搬到槽位后正好读到这个字面量。",
+   "evidence": {
+    "doc": "docs/plugins/sp_af-addresses.md",
+    "section": "字面量物化"
+   }
+  }
+ ],
+ "gate_patch": {
+  "name": "engine_gate_entry",
+  "kind": "INSTRUCTION",
+  "va": "0x40f18ddc",
+  "file_offset": "0xdb8ddc",
+  "width": 4,
+  "old_hex": "1f340071",
+  "new_hex": "8964ea17",
+  "old_word": "0x7100341f",
+  "new_word": "0x17ea6489",
+  "old": "cmp w0, #0xd",
+  "new": "b #0x409b2000",
+  "target": "0x409b2000",
+  "target_segment": "engine_gate",
+  "sp_new_hex": "c9a00014",
+  "sp_target": "0x40f41100",
+  "purpose": "引擎门入口：stock 的 cmp w0, #0xd 改为无条件 B，跳到槽位里的门（槽位加 0x2000）。SP 原值 c9a00014 跳 0x40F41100，本路线改指槽位副本，门内逻辑不变。",
+  "evidence": {
+   "doc": "docs/plugins/sp_af-addresses.md",
+   "section": "引擎门补丁 0xDB8DDC"
+  }
+ },
+ "call_sites": [
+  {
+   "va": "0x40ed3b90",
+   "kind": "b",
+   "target": "0x40f3911c",
+   "disposition": "stock_equivalent_no_hook",
+   "undecodable_nearby": 0,
+   "target_role": "dispatcher_entry",
+   "purpose": "进入 stock 分发器函数 0x40F3911C 的入口。分发器留在原位（见 dispatcher），调用点不改。"
+  },
+  {
+   "va": "0x40ed3c4c",
+   "kind": "bl",
+   "target": "0x40f3911c",
+   "disposition": "stock_equivalent_no_hook",
+   "undecodable_nearby": 0,
+   "target_role": "dispatcher_entry",
+   "purpose": "进入 stock 分发器函数 0x40F3911C 的入口。分发器留在原位（见 dispatcher），调用点不改。"
+  },
+  {
+   "va": "0x40f43420",
+   "kind": "bl",
+   "target": "0x40f3911c",
+   "disposition": "stock_equivalent_no_hook",
+   "undecodable_nearby": 0,
+   "target_role": "dispatcher_entry",
+   "purpose": "进入 stock 分发器函数 0x40F3911C 的入口。分发器留在原位（见 dispatcher），调用点不改。"
+  },
+  {
+   "va": "0x41741bf4",
+   "kind": "bl",
+   "target": "0x40f3fbf4",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 22,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 22 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x41821ea8",
+   "kind": "bl",
+   "target": "0x40f3df24",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 18,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 18 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x420b0c48",
+   "kind": "bl",
+   "target": "0x40f3c800",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 13,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 13 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x420b83f4",
+   "kind": "bl",
+   "target": "0x40f3e060",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 17,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 17 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x420f9558",
+   "kind": "b",
+   "target": "0x40f42268",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 15,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 15 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42112d7c",
+   "kind": "bl",
+   "target": "0x40f3c708",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 16,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 16 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x421cfef0",
+   "kind": "b",
+   "target": "0x40f393cc",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 9,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 9 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42234e10",
+   "kind": "b",
+   "target": "0x40f3d9a8",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 21,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 21 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42253ca4",
+   "kind": "b",
+   "target": "0x40f3cab4",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 17,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 17 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42790f74",
+   "kind": "bl",
+   "target": "0x40f3d064",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 12,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 12 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42e0e748",
+   "kind": "b",
+   "target": "0x40f3d4f8",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 23,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 23 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42ea1524",
+   "kind": "b",
+   "target": "0x40f3d524",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 17,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 17 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x42f1ce24",
+   "kind": "bl",
+   "target": "0x40f3b240",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 19,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 19 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x430ce5b4",
+   "kind": "bl",
+   "target": "0x40f42bf0",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 18,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 18 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x430f68d0",
+   "kind": "bl",
+   "target": "0x40f3a95c",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 24,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 24 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x431259b0",
+   "kind": "b",
+   "target": "0x40f3b930",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 23,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 23 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x438edba8",
+   "kind": "bl",
+   "target": "0x40f39f98",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 11,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 11 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x438f173c",
+   "kind": "bl",
+   "target": "0x40f3d8b8",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 10,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 10 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x438f26b4",
+   "kind": "bl",
+   "target": "0x40f3e6b8",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 10,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 10 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x438fa18c",
+   "kind": "bl",
+   "target": "0x40f3a2f8",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 16,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 16 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x438fdc14",
+   "kind": "bl",
+   "target": "0x40f3dcb4",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 10,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 10 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  },
+  {
+   "va": "0x43900f20",
+   "kind": "bl",
+   "target": "0x40f4104c",
+   "disposition": "not_code_data_word",
+   "undecodable_nearby": 9,
+   "purpose": "位模式命中，不是代码：该字前后 64 字节的 32 个字里有 9 个无法解码为 AArch64 指令，地址在主代码区（0x40170000 到 0x41290000）之外的资料区。无动作。"
+  }
+ ],
+ "call_site_summary": {
+  "bit_pattern_hits": 25,
+  "code_sites": 3,
+  "data_words": 22,
+  "distinct_code_targets": 1,
+  "hooks": 0,
+  "distinct_targets_all_hits": 23,
+  "method": "对 stock 镜像逐字扫描 B 与 BL 位模式，目标落在大 span 内的记为命中。命中 25 处。逐处看前后 64 字节能否全部解码为 AArch64 指令：3 处能（0x40ED3B90、0x40ED3C4C、0x40F43420，都是进入分发器入口），22 处不能（每处 32 个字里 9 到 24 个无法解码），这 22 处是资料区里的数据字，不是调用点。",
+  "evidence": {
+   "doc": "docs/plugins/sp_af-addresses.md",
+   "section": "直接调用点清单"
+  }
+ },
+ "dropped": [
+  {
+   "va_begin": "0x40f41028",
+   "va_end": "0x40f41100",
+   "decision": "drop",
+   "role": "sp_literal_pool_and_nop_pad",
+   "note": "压缩后分发器的字面量池（0xA02A616B0）加 NOP 填充。分发器回退 stock 后无用。"
+  },
+  {
+   "va_begin": "0x40f41100",
+   "va_end": "0x40f41210",
+   "decision": "extract",
+   "role": "engine_gate",
+   "note": "引擎门与它的字面量，见 segments 与 literals。"
+  },
+  {
+   "va_begin": "0x40f41210",
+   "va_end": "0x40f4123c",
+   "decision": "drop",
+   "role": "effective_type_refresh",
+   "note": "对项 0x040021F6 调 0x40EC4E08(1, &id, 0) 做有效类型刷新。唯一入口是 0x40F414F0，属于 toggle 路径。"
+  },
+  {
+   "va_begin": "0x40f4123c",
+   "va_end": "0x40f41338",
+   "decision": "drop",
+   "role": "menu_hook_trampolines",
+   "note": "菜单钩子的九个跳板入口（0x40F4123C、0x40F41294 到 0x40F41320），被 0x4032DB6C 一带的九条小 span 各跳进一个，服务于 core-lite 的菜单管道。"
+  },
+  {
+   "va_begin": "0x40f41338",
+   "va_end": "0x40f41394",
+   "decision": "drop",
+   "role": "checkbox_page_entry_handlers",
+   "note": "勾选页的入口处理器（0x40F41338、0x40F41360）与两个空回调，只被页面数据 span 的回调结构引用。"
+  },
+  {
+   "va_begin": "0x40f41394",
+   "va_end": "0x40f414f4",
+   "decision": "drop",
+   "role": "checkbox_fill_and_toggle",
+   "note": "填充函数 0x40F41394、切换函数 0x40F4143C（含 0x40F414D0 的掩码写入与 0x40F414DC 的 toggle 尾跳）、返回点 0x40F414F0。"
+  },
+  {
+   "va_begin": "0x40f414f4",
+   "va_end": "0x40f41520",
+   "decision": "drop",
+   "role": "checkbox_literal_pool",
+   "note": "填充与切换函数的字面量池：掩码基址 0x0A03D49D04 与两张位表、两张行 ID 表的地址。"
+  },
+  {
+   "va_begin": "0x40f41520",
+   "va_end": "0x40f4164c",
+   "decision": "drop",
+   "role": "menu_refresh_wrapper",
+   "note": "自定义菜单刷新包装器，见 dispositions 的 0x4BF4FE8。"
+  },
+  {
+   "va_begin": "0x40f4164c",
+   "va_end": "0x40f433ec",
+   "decision": "drop",
+   "role": "nop_tail",
+   "note": "NOP 填充到 span 末尾。"
+  }
+ ],
+ "dispositions": [
+  {
+   "span_file_offset": "0x4d36070",
+   "va": "0x44e96070",
+   "width": 8,
+   "stock_value": "0x0",
+   "sp_value": "0x4327a9f0",
+   "serves": "menu_layer",
+   "decision": "drop",
+   "reason": "该位是动态子类型记录 0x0600069B（记录头 0x44E96068，处理函数 0x40F19220，产出 AF 子模式值）的第二个字段，stock 为零。SP 写入指针 0x4327A9F0，指向页面数据 span 末尾的关联表 {1, &{0x040021F6, 1}}，SP 自述为「加一条现成的有效类型刷新关联」。引擎门不读这个字段，也不读关联表；门每次执行都重读掩码，有效类型项 0x040021F6 每次被读取时都重新求值。关联表目标在要丢弃的页面数据 span 里。判为菜单层的刷新触发器，丢弃。",
+   "evidence": {
+    "doc": "docs/plugins/sp_af-addresses.md",
+    "section": "判归：0x4D36070"
+   }
+  },
+  {
+   "span_file_offset": "0x4bf4fe8",
+   "va": "0x44d54fe8",
+   "width": 8,
+   "stock_value": "0x40518d90",
+   "sp_value": "0x40f41520",
+   "serves": "menu_layer",
+   "decision": "drop",
+   "reason": "该位是菜单页回调向量表（0x44D512B0 起，每页七项）里某页记录的第六个回调槽，stock 值 0x40518D90。SP 改指 0x40F41520 的包装器：先原样调用 0x40518D90，再只对页号 0x17E 查两个行元素（0x33A5/0x4BAA 与 0x31F3/0x4BAA），改它们的图标与值占位。包装器全部是菜单 UI 操作，不碰引擎门与掩码。判为菜单层，丢弃，回调槽保持 stock 值。",
+   "evidence": {
+    "doc": "docs/plugins/sp_af-addresses.md",
+    "section": "判归：0x4BF4FE8"
+   }
+  }
+ ],
+ "arena_reachability": {
+  "segments": [
+   "shim+0x0",
+   "z9+0x500",
+   "dualbox+0x1d50"
+  ],
+  "references_into_span": 0,
+  "method": "对 arena 三段的每个字解码 B、BL、B.cond、CBZ、TBZ、ADR、ADRP、LDR 字面量与 movk xN,#0x40F3/#0x40F4 形式的地址物化，目标落在大 span 内的记为引用。三段零引用。",
+  "dropped_toggle_stub": "arena+0x450 的 b 0x40F414F0 与 arena+0x44C 的 movk x30,#0x40F4,lsl#16 属于不移植的 toggle stub。",
+  "evidence": {
+   "doc": "docs/plugins/sp_af-addresses.md",
+   "section": "可达性分析"
+  }
+ }
+}

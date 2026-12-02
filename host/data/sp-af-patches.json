@@ -1,0 +1,297 @@
+{
+  "schema": "fenestra.sp-af-patches/v1",
+  "source": {
+    "vendor": "vendor/SP-z8-spd-v36lite",
+    "release_tag": "v36-lite",
+    "patches": "data/patches-lite.json",
+    "patches_sha256": "8d2f4fc7f28b73adab0efa9810eb4ee204a51a6dd08ec3d78715505ef1997fe5",
+    "upstream_count": 26,
+    "kept": 16,
+    "dropped": [
+      "toggle_hook",
+      "mask_literal_A",
+      "mask_literal_B",
+      "public_version",
+      "identity_runtime",
+      "identity_trailer",
+      "carrier_photo_storage",
+      "carrier_photo_aux",
+      "carrier_video_storage",
+      "carrier_video_aux"
+    ],
+    "dropped_reason": "toggle 钩子、toggle stub、carrier 四条随直写方案与界面迁移弃用；两个掩码基址字面量由提取代码在槽位字面量池重新物化；三条身份串保留本仓库身份模型。"
+  },
+  "target": {
+    "base": "0x40160000",
+    "stock_main_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",
+    "foundation_main_sha256": "0e0114267ef82caf78b7795a470192b434528ec0f4a8a6b031d1a003c4c63dfd",
+    "preimage": "foundation"
+  },
+  "slot": "0x409b0000",
+  "patches": [
+    {
+      "name": "mask_4042C044",
+      "kind": "INSTRUCTION",
+      "va": "0x4042c044",
+      "file_offset": "0x2cc044",
+      "width": 4,
+      "old_hex": "0a0f8752",
+      "new_hex": "ca0f8752",
+      "old": "mov w10, #0x3878",
+      "new": "mov w10, #0x387e",
+      "purpose": "模式族掩码立即数加宽：#0x3878 改为 #0x387e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40DB64B4",
+      "kind": "INSTRUCTION",
+      "va": "0x40db64b4",
+      "file_offset": "0xc564b4",
+      "width": 4,
+      "old_hex": "0d0f8752",
+      "new_hex": "cd0f8752",
+      "old": "mov w13, #0x3878",
+      "new": "mov w13, #0x387e",
+      "purpose": "模式族掩码立即数加宽：#0x3878 改为 #0x387e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40DFC6B8",
+      "kind": "INSTRUCTION",
+      "va": "0x40dfc6b8",
+      "file_offset": "0xc9c6b8",
+      "width": 4,
+      "old_hex": "0a038652",
+      "new_hex": "ca038652",
+      "old": "mov w10, #0x3018",
+      "new": "mov w10, #0x301e",
+      "purpose": "模式族掩码立即数加宽：#0x3018 改为 #0x301e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40E2CC14",
+      "kind": "INSTRUCTION",
+      "va": "0x40e2cc14",
+      "file_offset": "0xcccc14",
+      "width": 4,
+      "old_hex": "0a038652",
+      "new_hex": "ca038652",
+      "old": "mov w10, #0x3018",
+      "new": "mov w10, #0x301e",
+      "purpose": "模式族掩码立即数加宽：#0x3018 改为 #0x301e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40E3E698",
+      "kind": "INSTRUCTION",
+      "va": "0x40e3e698",
+      "file_offset": "0xcde698",
+      "width": 4,
+      "old_hex": "0b0b8652",
+      "new_hex": "4b0b8652",
+      "old": "mov w11, #0x3058",
+      "new": "mov w11, #0x305a",
+      "purpose": "模式族掩码立即数加宽：#0x3058 改为 #0x305a，加位 1（单点 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40F18DE8",
+      "kind": "INSTRUCTION",
+      "va": "0x40f18de8",
+      "file_offset": "0xdb8de8",
+      "width": 4,
+      "old_hex": "090b8652",
+      "new_hex": "490b8652",
+      "old": "mov w9, #0x3058",
+      "new": "mov w9, #0x305a",
+      "purpose": "模式族掩码立即数加宽：#0x3058 改为 #0x305a，加位 1（单点 AF）。该指令在不可达路径上，没有运行效果，见 note。",
+      "unreachable_path": true,
+      "note": "该指令位于 stock 模式门块 0x40F18DE0 到 0x40F18DF4 内。0x40F18DDC 已由引擎门补丁改为跳转，整块只能经 0x40F18DDC 的顺序落入到达，因此不可达；SP v36-lite 里同样不可达。照 SP 原样转录，无害。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "mask_40F18DE8 的不可达路径"
+      }
+    },
+    {
+      "name": "mask_40F2D450",
+      "kind": "INSTRUCTION",
+      "va": "0x40f2d450",
+      "file_offset": "0xdcd450",
+      "width": 4,
+      "old_hex": "0a0b8752",
+      "new_hex": "ca0b8752",
+      "old": "mov w10, #0x3858",
+      "new": "mov w10, #0x385e",
+      "purpose": "模式族掩码立即数加宽：#0x3858 改为 #0x385e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40F2D7CC",
+      "kind": "INSTRUCTION",
+      "va": "0x40f2d7cc",
+      "file_offset": "0xdcd7cc",
+      "width": 4,
+      "old_hex": "0b078752",
+      "new_hex": "cb078752",
+      "old": "mov w11, #0x3838",
+      "new": "mov w11, #0x383e",
+      "purpose": "模式族掩码立即数加宽：#0x3838 改为 #0x383e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40F2CC68",
+      "kind": "INSTRUCTION",
+      "va": "0x40f2cc68",
+      "file_offset": "0xdccc68",
+      "width": 4,
+      "old_hex": "0a0f8752",
+      "new_hex": "ca0f8752",
+      "old": "mov w10, #0x3878",
+      "new": "mov w10, #0x387e",
+      "purpose": "模式族掩码立即数加宽：#0x3878 改为 #0x387e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40F2ED7C",
+      "kind": "INSTRUCTION",
+      "va": "0x40f2ed7c",
+      "file_offset": "0xdced7c",
+      "width": 4,
+      "old_hex": "0a038652",
+      "new_hex": "ca038652",
+      "old": "mov w10, #0x3018",
+      "new": "mov w10, #0x301e",
+      "purpose": "模式族掩码立即数加宽：#0x3018 改为 #0x301e，加位 1 与位 2（单点 AF 与动态区域 AF），让该处的模式族检查放行。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "mask_40FDBC7C",
+      "kind": "INSTRUCTION",
+      "va": "0x40fdbc7c",
+      "file_offset": "0xe7bc7c",
+      "width": 4,
+      "old_hex": "090f8752",
+      "new_hex": "c90f8752",
+      "old": "mov w9, #0x3878",
+      "new": "mov w9, #0x387e",
+      "purpose": "下游类型消费者（0x40FDBC8C 读有效类型项 0x040021F6 之前）的模式过滤：0x3878 加宽到 0x387E，放行位 1（单点 AF）与位 2（动态区域 AF）。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "模式掩码立即数（11 条）"
+      }
+    },
+    {
+      "name": "naturalize_40e2f7e4",
+      "kind": "INSTRUCTION",
+      "va": "0x40e2f7e4",
+      "file_offset": "0xccf7e4",
+      "width": 4,
+      "old_hex": "e8030032",
+      "new_hex": "fbffff17",
+      "old": "mov w8, #1",
+      "new": "b #0x40e2f7d0",
+      "purpose": "种子自然化：mov w8,#1 改为 b 0x40E2F7D0，原厂助手在单点模式写 5 而不是 1。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "其余三条补丁"
+      }
+    },
+    {
+      "name": "entry_S1_producer",
+      "kind": "INSTRUCTION",
+      "va": "0x40dff688",
+      "file_offset": "0xc9f688",
+      "width": 4,
+      "old_hex": "0a900094",
+      "new_hex": "5ec2ee97",
+      "old": "bl #0x40e236b0",
+      "new": "bl #0x409b0000",
+      "purpose": "producer 重定向：bl 0x40E236B0 改为 bl 槽位加 0（producer shim，924 字节），shim 的前置条件不满足时回落原厂 0x40E236B0。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "入口分支改指槽位（2 条）"
+      },
+      "sp_new_hex": "5e92cf97",
+      "sp_target": "0x401e4000",
+      "target": "0x409b0000"
+    },
+    {
+      "name": "entry_S2_dualbox_E",
+      "kind": "INSTRUCTION",
+      "va": "0x403852c4",
+      "file_offset": "0x2252c4",
+      "width": 4,
+      "old_hex": "1f4d0071",
+      "new_hex": "a3b21814",
+      "old": "cmp w8, #0x13",
+      "new": "b #0x409b1d50",
+      "purpose": "双框重定向：cmp w8,#0x13 改为 b 槽位加 0x1D50（双框 stub，96 字节），stub 末尾补回 cmp w8,#0x13 并跳回 0x403852C8。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "入口分支改指槽位（2 条）"
+      },
+      "sp_new_hex": "a382f917",
+      "sp_target": "0x401e5d50",
+      "target": "0x409b1d50"
+    },
+    {
+      "name": "cond_branch_40f2cb70",
+      "kind": "INSTRUCTION",
+      "va": "0x40f2cb70",
+      "file_offset": "0xdccb70",
+      "width": 4,
+      "old_hex": "08030054",
+      "new_hex": "18000014",
+      "old": "b.hi #0x40f2cbd0",
+      "new": "b #0x40f2cbd0",
+      "purpose": "条件分支转无条件：b.hi 0x40F2CBD0 改为 b 0x40F2CBD0，目标不变，条件去掉。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "其余三条补丁"
+      }
+    },
+    {
+      "name": "logical_imm_4102fee4",
+      "kind": "INSTRUCTION",
+      "va": "0x4102fee4",
+      "file_offset": "0xecfee4",
+      "width": 4,
+      "old_hex": "e92b1d32",
+      "new_hex": "e9331f32",
+      "old": "mov w9, #0x3ff8",
+      "new": "mov w9, #0x3ffe",
+      "purpose": "逻辑立即数加宽：orr w9, wzr, #0x3ff8 改为 #0x3ffe，加位 1（单点 AF）与位 2（动态区域 AF）。",
+      "evidence": {
+        "doc": "docs/plugins/sp_af-addresses.md",
+        "section": "其余三条补丁"
+      }
+    }
+  ]
+}
