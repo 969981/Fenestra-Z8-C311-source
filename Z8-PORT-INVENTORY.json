@@ -139,7 +139,7 @@
     "host/z8_full_correspondence.py": "a8555551cf573e830bced3f0e80cc8fd228fef61ab3de639396be2542c7bf745",
     "host/z8_full_profile.py": "5c66f354f38dd318a0841bc2028ca6973a368f2c5374b820b84104753e4f3141",
     "host/z8_native_arena.py": "1a519cd861de8088011ab2809fbad3038ec26a8b059dc7267dec5732c32e5cb5",
-    "host/z8_native_capsule.py": "d5a467006c517c20e8dc2c9f775151ee3bf11dae6d897b90e798f05fe5142af4",
+    "host/z8_native_capsule.py": "a6df835a4df43ee4907b7d7cc500efc9880ab79273c6f397ca314ab5c8f5ecb0",
     "host/z8_native_profile.py": "99448798c2b4006e39fee4622533588e9c908d95a4bacc24b1a96125cd4d68e0",
     "host/z8_photo_tools_profile.py": "9ac1464e04b203d36e6a03a65934369107f7b3ad08bc0023e47d9869fb7e1f58",
     "host/z8_port.py": "52bf237d452272c4c65dd0c2d52156b90b1fbefd39e9681e5ea9741c09517201",
@@ -687,7 +687,7 @@
     "verify_source.py": "2b0935bb1788687c85e8a6afbcb36420114939d95f80be814a9fea3ca80823e2",
     "verify_z8_source.py": "183f15cb17620550c6509ac596630067a0ff8213dfad7904029b0835478c1297",
     "启动Z8调试工作台.cmd": "1e5e54f63ea56a2715b5d63cfaae99384abcde298de63593c9263fe50b7f7da2",
-    "SOURCE-INVENTORY.json": "3a4b6b629b032bc2904f925c687619bf9f1ca65e53269a9e8bd6bc13d7f2a2f3",
+    "SOURCE-INVENTORY.json": "354286bcc79419d3df96a2c625861faf321cf8242b6bec1538859b3ee58b019b",
     "docs/releases/wlm-current-20261128-manifest.json": "cb544bfff6bff6da279d4bd7d8f1078cf1a00f346a1f6d6cbb588c07afb2ffde",
     "docs/releases/wlm-current-20261128-verification.json": "b9f0241ae823d0e40341ed6fca144ab22773707c4e03623d1e227436452e1dfc",
     "docs/releases/wlm-current-20261128.md": "035763b2e11f0648e094423a5a7a5d005689ff5f03e1c263fd56f88136bd471f",
@@ -705,6 +705,10 @@
     "modules/sp_af/module.c": "0f207c04e26e7348409ecccf06a5f2a4f11776fb59c47370d43adc4bc68dc7c9",
     "nativepacks/sp_af/component_entry.S": "7fe5dc09b7020032b066158dd9fd1c170b4b71edf567fbf5e88eed4bbb781f99",
     "nativepacks/sp_af/sp_af.ld": "4965b5b8f5e880713289c932e9790420a0ba8f4c879016b0caa8fc36dc96499c",
-    "nativepacks/sp_af/write_handler.S": "2d3c723b810406c4c6da36dd7e1af901f9812a56895c48e2e9dec2dd88ba6f74"
+    "nativepacks/sp_af/write_handler.S": "2d3c723b810406c4c6da36dd7e1af901f9812a56895c48e2e9dec2dd88ba6f74",
+    "host/build_z8_sp_af.py": "0da62038b75d2a2271b64ca54af8ed4d958cdf938e8f7e4d55e32b9b3a9f7fcf",
+    "scripts/audit_card.py": "9fbb7857e5347c1a03d8921b26fc340075f2951266545d945be5530fae88c6a6",
+    "scripts/inject_exfat.py": "66b5a62a0093cd1873f82f7f7680fb5d6a36eac698d974dd791b7a895c5c1ceb",
+    "scripts/sp_af_session.py": "10f0c6a98e8f9b33a89a82b68edf0cb5bb65a6247dbeb33ca48fe70d34261d7c"
   }
 }

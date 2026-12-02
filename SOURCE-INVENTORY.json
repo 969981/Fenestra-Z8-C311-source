@@ -337,6 +337,11 @@
       "sha256": "8ed2c1b2d793c9d5db433ccae4b76dec65c03193ab14bfa21175c24c32a92c44"
     },
     {
+      "path": "host/build_z8_sp_af.py",
+      "bytes": 28797,
+      "sha256": "0da62038b75d2a2271b64ca54af8ed4d958cdf938e8f7e4d55e32b9b3a9f7fcf"
+    },
+    {
       "path": "host/build_z9_core.py",
       "bytes": 12820,
       "sha256": "9b14b40c49787c2f294aedaa4e0320a670ac85a88e4f7d58af4a681b59720d69"
@@ -703,8 +708,8 @@
     },
     {
       "path": "host/z8_native_capsule.py",
-      "bytes": 52619,
-      "sha256": "d5a467006c517c20e8dc2c9f775151ee3bf11dae6d897b90e798f05fe5142af4"
+      "bytes": 53243,
+      "sha256": "a6df835a4df43ee4907b7d7cc500efc9880ab79273c6f397ca314ab5c8f5ecb0"
     },
     {
       "path": "host/z8_native_profile.py",
@@ -1852,6 +1857,16 @@
       "sha256": "5dcd9506b973b60abc99c10a553d9134f25ade605403c2181d4f40af97ec01c7"
     },
     {
+      "path": "scripts/audit_card.py",
+      "bytes": 5084,
+      "sha256": "9fbb7857e5347c1a03d8921b26fc340075f2951266545d945be5530fae88c6a6"
+    },
+    {
+      "path": "scripts/inject_exfat.py",
+      "bytes": 14240,
+      "sha256": "66b5a62a0093cd1873f82f7f7680fb5d6a36eac698d974dd791b7a895c5c1ceb"
+    },
+    {
       "path": "scripts/prepare_sp_af_toolkit.py",
       "bytes": 4389,
       "sha256": "d5b01686c4bd4116cd4aae6804cbc10048614b1e801865cb44005b21fcb6807f"
@@ -1860,6 +1875,11 @@
       "path": "scripts/prepare_z8_feature_toolkit.py",
       "bytes": 2588,
       "sha256": "7443174a19de006c1e4d80c89932d65d1c89d371c2567cc6914e3ae26da5310e"
+    },
+    {
+      "path": "scripts/sp_af_session.py",
+      "bytes": 26965,
+      "sha256": "10f0c6a98e8f9b33a89a82b68edf0cb5bb65a6247dbeb33ca48fe70d34261d7c"
     },
     {
       "path": "src/accounting.c",
