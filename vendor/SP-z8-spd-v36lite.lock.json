@@ -1,0 +1,73 @@
+{
+  "schema": "fenestra.sp-af-upstream/v1",
+  "repository": "https://github.com/South-Bridge/z8-single-point-subject-detection",
+  "source_commit": "f1f6ac97fc7eff3b04bfbce72c23597a351f88f0",
+  "release_tag": "v36-lite",
+  "license": "GPL-3.0-only",
+  "files": {
+    "LICENSE": {
+      "sha256": "ebdc0e5b7005f8b7597d69cdbf3d11a57d7c8b8fce39236e62e8b90882f4875c",
+      "bytes": 35153
+    },
+    "NOTICE": {
+      "sha256": "21d371ba80c8c997f91399905766a87b3bb9528043dd4ff1f81ece11e704e6d4",
+      "bytes": 1357
+    },
+    "data/af0447-spans-lite.json": {
+      "sha256": "3fceb7fc1a269e9db3600f9a32e6d40a6708c49e217b009e102854e9db6fe2ad",
+      "bytes": 134402
+    },
+    "data/af0447-spans.json": {
+      "sha256": "401002b9973ef0cd79eb4151fb32e7a10ea52286facae216ae307085b1790ea6",
+      "bytes": 134386
+    },
+    "data/arena_v35.bin": {
+      "sha256": "68f01f1cb9df467ce8a9a8d3dc25545c4d7c3fd85529c8fcf5ffb1fa07b0b86f",
+      "bytes": 7600
+    },
+    "data/core-hooks.json": {
+      "sha256": "59cf3568ed4f1a8136068a72e56351fde1118fcbbf82c31171c8de5f9536ecbd",
+      "bytes": 6184
+    },
+    "data/core-lite-hooks.json": {
+      "sha256": "189922ffcdef857eec0dc27375d7ad0585b7cd7b7644482f0465c7165df84b21",
+      "bytes": 4918
+    },
+    "data/core.bin": {
+      "sha256": "a0e501aa17939d57b60abd62a5b1ae6a5fab386f73c88b65a802ba8bae7a8705",
+      "bytes": 278310
+    },
+    "data/core_lite.bin": {
+      "sha256": "bddb329f746446e61e3641ee7162b5a212a568dddd4689164915db937c4f247a",
+      "bytes": 1552
+    },
+    "data/patches-lite.json": {
+      "sha256": "8d2f4fc7f28b73adab0efa9810eb4ee204a51a6dd08ec3d78715505ef1997fe5",
+      "bytes": 5536
+    },
+    "data/patches.json": {
+      "sha256": "52ffdb4cbc8b4110bf35d448337c13884041de9d9e53816e934525267929187b",
+      "bytes": 5532
+    },
+    "docs/01-mechanism.md": {
+      "sha256": "b9a2aa6091cbe5534c6dc9aba5f5372995fa33dff945bc67605a7e74be395512",
+      "bytes": 4360
+    },
+    "docs/02-build.md": {
+      "sha256": "bdf686f371446c838ba4060d46ae18867542494f900817c7ae761c23e26582ea",
+      "bytes": 4020
+    },
+    "docs/03-merge-with-NFP.md": {
+      "sha256": "de55a77206ef18997f3df4a7fd277f4113b4b82dce13d7d6baad698041e42ccd",
+      "bytes": 3583
+    },
+    "docs/04-test-record.md": {
+      "sha256": "001e0acc993ca2db70810ca866af7e6e234af3fa21b134d2cc6120e451a5f89e",
+      "bytes": 2145
+    },
+    "docs/05-known-issues.md": {
+      "sha256": "9a4a5f8a35350872f2160b0cb907379e3669fbbcb73b630d6cde7069b544068e",
+      "bytes": 2806
+    }
+  }
+}

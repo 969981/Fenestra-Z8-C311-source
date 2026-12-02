@@ -13,8 +13,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 403,
-      "sha256": "4ce847504366452bba38e725672cf9c17fd2bfab7794b3ef2ac13597912597b4"
+      "bytes": 430,
+      "sha256": "b9959acf549da1e0a74668a8a3feb2301cb08bc64c98b444af5e4ceec4026090"
     },
     {
       "path": "AGENTS.md",
@@ -1807,6 +1807,11 @@
       "sha256": "5dcd9506b973b60abc99c10a553d9134f25ade605403c2181d4f40af97ec01c7"
     },
     {
+      "path": "scripts/prepare_sp_af_toolkit.py",
+      "bytes": 4389,
+      "sha256": "d5b01686c4bd4116cd4aae6804cbc10048614b1e801865cb44005b21fcb6807f"
+    },
+    {
       "path": "scripts/prepare_z8_feature_toolkit.py",
       "bytes": 2588,
       "sha256": "7443174a19de006c1e4d80c89932d65d1c89d371c2567cc6914e3ae26da5310e"
@@ -3400,6 +3405,11 @@
       "path": "vendor/NikonFirmwarePatch-features.lock.json",
       "bytes": 14778,
       "sha256": "be51d4d099a34c03eeebf14e5f5acd4743168b1edac725d968e5bd0422cacbdd"
+    },
+    {
+      "path": "vendor/SP-z8-spd-v36lite.lock.json",
+      "bytes": 2512,
+      "sha256": "96b6b7c37c6c77242771a549efcf33b93d7dfa67892453ddc49fb51e435db577"
     },
     {
       "path": "verify_source.py",

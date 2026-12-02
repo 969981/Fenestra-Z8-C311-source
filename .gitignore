@@ -22,3 +22,4 @@ releases/*.zip
 *.log
 
 /vendor/NikonFirmwarePatch-features-v051/
+/vendor/SP-z8-spd-v36lite/
