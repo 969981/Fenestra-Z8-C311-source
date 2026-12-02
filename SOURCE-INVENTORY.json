@@ -3167,6 +3167,61 @@
       "sha256": "a9b2c40f2c66d663a04de69ecfad7df907db9a0434af7f12594cafcdd8746436"
     },
     {
+      "path": "tests/test_sp_af_address.py",
+      "bytes": 2822,
+      "sha256": "86946996dc0ecc4172e27534573b5dfdf1b0338a3daf36b72ba841482b29d18e"
+    },
+    {
+      "path": "tests/test_sp_af_arena.py",
+      "bytes": 53107,
+      "sha256": "9a3f4162ea5d75b2aa3acd8b825d2bfc856fe7a518461a935cac0fbbfe00b699"
+    },
+    {
+      "path": "tests/test_sp_af_build.py",
+      "bytes": 37249,
+      "sha256": "730bccdf199a692e8e40c46f0c1168b2570e5fa11dc20812a88feeae6eec9a20"
+    },
+    {
+      "path": "tests/test_sp_af_extraction.py",
+      "bytes": 42416,
+      "sha256": "3893c69331a709f134bb061c3ac64d288bf2bb05aae7c8f087bde8af1a29cb0a"
+    },
+    {
+      "path": "tests/test_sp_af_module.c",
+      "bytes": 31854,
+      "sha256": "6873140af42fd0a0f018efb6ffa4523d1b001eae742a9158c061de3f1e425ad5"
+    },
+    {
+      "path": "tests/test_sp_af_module.py",
+      "bytes": 14725,
+      "sha256": "81ea2f7ed96d1a9aa4b221f85f9f8aeafe67d41a9570762172975af0b786f83e"
+    },
+    {
+      "path": "tests/test_sp_af_module_core.c",
+      "bytes": 24149,
+      "sha256": "73573e6e45a154ecd1cf2bdb62e2613d6b427e8b5c27887b755ffc0bb93dbcf2"
+    },
+    {
+      "path": "tests/test_sp_af_patches.py",
+      "bytes": 12876,
+      "sha256": "11475d9d703d7a87ed78dd030daab2e76c084072792818242330a3ae22abf7d0"
+    },
+    {
+      "path": "tests/test_sp_af_persist.py",
+      "bytes": 35675,
+      "sha256": "7aeaecc2e2f949491d2ce4c97381d4d0b335495d99492103b04a03c0bc724cb1"
+    },
+    {
+      "path": "tests/test_sp_af_release.py",
+      "bytes": 13919,
+      "sha256": "748136de2ab1bea1c6854d9e1c9284e06f93a3148dd5a8a53b233ffc901d36e2"
+    },
+    {
+      "path": "tests/test_sp_af_vendor.py",
+      "bytes": 3209,
+      "sha256": "577f8468a61cf396e36ec68c8392a46191ce4bb5e5bf045c92f4446368ae6bae"
+    },
+    {
       "path": "tests/test_suite_video.c",
       "bytes": 5456,
       "sha256": "97fcd94ba473a6411d186cce7b668d8539723dce0dd8c03008bf79ea36bf8e2f"
@@ -3355,6 +3410,11 @@
       "path": "tests/toolchain.py",
       "bytes": 1141,
       "sha256": "ff3e45b03b94731ec5e3b49c83b906812ca87d5e6920872488d3ebf363274e3d"
+    },
+    {
+      "path": "tests/wlm_fixtures.py",
+      "bytes": 1411,
+      "sha256": "61930275590d38f97cb9f768b4ca1d8dc8dd11597a10781a6a53e6168bb002ef"
     },
     {
       "path": "vendor/NikonFirmwarePatch-container/LICENSE",
