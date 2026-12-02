@@ -127,6 +127,21 @@
       "sha256": "05fb4e2ccb098fd57caa22ec8ada7bb327cdbf61eb671f1154cde005b953183c"
     },
     {
+      "path": "docs/plugins/sp_af-addresses.md",
+      "bytes": 49662,
+      "sha256": "cbfa39d3c38ccdfcf854535a311edd0acf33447cb4c4a08f5286adccdfef1322"
+    },
+    {
+      "path": "docs/plugins/sp_af-test-record.md",
+      "bytes": 20447,
+      "sha256": "c1a621c594a2fc3f2869f3f46ecb5ef5a729169449d324edc7d466d56371c498"
+    },
+    {
+      "path": "docs/plugins/sp_af.md",
+      "bytes": 4995,
+      "sha256": "e8028345bf07c35cdf028a8dd66a585bcdcb194459dd4ab6d7cd736bfd372142"
+    },
+    {
       "path": "docs/porting.md",
       "bytes": 7727,
       "sha256": "b2eb0d410b2d1d22cd854f73d41a7875c716a27e6327b4b2dce19c3515274519"
@@ -173,8 +188,8 @@
     },
     {
       "path": "docs/z8-build.zh-CN.md",
-      "bytes": 5685,
-      "sha256": "b7ea40817763457319f8c737d1a47409626f65f2e505bd4ace46ee8405929394"
+      "bytes": 7240,
+      "sha256": "5480d147d29090075955ef4d921a2f41c9da4ae15eaa8b03ce0f8c3c066b9cc2"
     },
     {
       "path": "docs/z8-sdk.md",
