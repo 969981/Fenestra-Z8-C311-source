@@ -62,7 +62,8 @@ _Static_assert(ATOMIC_INT_LOCK_FREE==2 && ATOMIC_LONG_LOCK_FREE==2 && ATOMIC_LLO
                "lock-free hook counters and metadata");
 
 /* Leave room for the cache operation or row band already in flight. */
-enum { HISTORY=8, STEP_BURST_MS=220, STEP_MAX_FRAMES=12, STEP_IDLE_MS=40, COOP_SLICE_US=22000u,
+enum { HISTORY=8, STEP_BURST_MS=220, STEP_MAX_FRAMES=12, STEP_IDLE_MS=40, COOP_SLICE_US=8000u,
+       SOLO_GRADE_SLICE_US=4000u,
        EVF_JOIN_US=800u };
 enum { LCD_NEON_STEP_MS=100, LCD_NEON_STEP_FRAMES=7, LCD_NEON_FRAME_INTERVAL_MS=22,
        EVF_NEON_STEP_MS=485, EVF_NEON_STEP_FRAMES=30, LCD_HW_BANK_LIMIT=3 };
@@ -77,7 +78,7 @@ enum {
     DISP_STATE=0xc60, LAYER0_ENABLED=0x248, LAYER0_SHADOW_FLAG=0x44,
     DISPLAY_UPDATE_ENABLED=0x2ef, DISP_CROP_ORIGIN=0x2fc,
     DISP_CACHE_DESC=0xc78,
-    DESC_Y=0x110, DESC_UV=0x118, MAX_AGE_MS=2000, STOP_DRAIN_MS=400,
+    DESC_Y=0x110, DESC_UV=0x118, STOP_DRAIN_MS=400,
     POWER_DRAIN_MS=100, POWER_DRAIN_TICKS=100, POWER_FRAME_DRAIN_MS=500,
     POWER_OFF_SYNC=10, POWER_CANCEL_SYNC=11
 };
@@ -117,7 +118,7 @@ static uint64_t tick_ms(uint64_t t) {
 
 static uint64_t now_ms(void) { return tick_ms(ticks()); }
 
-static uint32_t elapsed_us(uint64_t start,uint64_t end) {
+static __attribute__((noinline,minsize)) uint32_t elapsed_us(uint64_t start,uint64_t end) {
     uint64_t elapsed=end-start, hz=frequency();
     if (!hz || elapsed>UINT64_MAX/1000000u) return UINT32_MAX;
     uint64_t us=elapsed*1000000u/hz;
@@ -166,11 +167,11 @@ typedef struct {
     _Atomic uint64_t history_head;
     uint64_t history_next, last_tried_gen;
     /* Owned by display_claim. The sequence itself advances in the IRQ hook. */
-    uint64_t last_off_vsync, last_present_tick, presented_generation, jpeg_kept_ms;
+    uint64_t last_off_vsync, last_present_tick, presented_generation;
     uint32_t off_streak, baseline_seen, last_present_ticket;
 } RouteState;
 typedef struct {
-    _Atomic uint32_t busy, display_claim, power_closing, ticket, layout_ticket, quarantine_mask;
+    _Atomic uint32_t busy, display_claim, ticket, layout_ticket, quarantine_mask;
     uint32_t cached_banks; /* Owned by display_claim. */
     uint32_t cache_ready;
     uintptr_t neon_task;
@@ -279,11 +280,11 @@ static int output_open(const RearState *s) {
 
 static int armed(void) {
     return atomic_load(&M.online) && output_open(&rear) && atomic_load(&M.display_ready) &&
-           !atomic_load(&rear.power_closing) && release_allowed();
+           release_allowed();
 }
 
 static int fresh(uint64_t now,uint64_t captured) {
-    return now!=UINT64_MAX && now>=captured && now-captured<MAX_AGE_MS;
+    return now!=UINT64_MAX && now>=captured && now-captured<SOURCE_MAX_AGE_MS;
 }
 
 __attribute__((used,retain)) uint32_t photo_rear_set_display_mode(uint32_t mode) {
@@ -654,13 +655,9 @@ static int can_substitute(unsigned index,uint32_t ticket,uintptr_t d) {
            safe_crop(&geometry[index],d) && !rear.jpeg(Z8_LUT_CAPTURE,0);
 }
 
-static int keep_current(RouteState *r,const Bank *bank,uint64_t now) {
-    if (fx_z8_lut_frame_count(&rear_io)) {
-        r->jpeg_kept_ms=now;
-        return now!=UINT64_MAX;
-    }
-    return fresh(now,bank->captured_ms) ||
-           (r->jpeg_kept_ms && now>=r->jpeg_kept_ms && now-r->jpeg_kept_ms<=SOURCE_MAX_AGE_MS);
+static int bank_fresh(const Bank *bank,uint64_t now) {
+    /* A JPEG lease cannot extend the age of a held or queued presentation. */
+    return fresh(now,bank->captured_ms);
 }
 
 __attribute__((minsize))
@@ -668,9 +665,11 @@ uint32_t fx_layer0_display_hook(uint32_t device,void *layer_desc) {
     atomic_fetch_add(&M.hook_active,1u);
     COUNT(disp_calls);
     uintptr_t d=(uintptr_t)layer_desc;
-    if ((device!=0u && device!=2u) || !d || (d&7u) || u32(d)!=0) {
+    /* A closed output still needs the stock handoff while any bank is leased. */
+    int idle=!output_open(&rear) && !hardware_pending();
+    if (idle || (device!=0u && device!=2u) || !d || (d&7u) || u32(d)!=0) {
         COUNT(disp_stock_pass);
-        COUNT(disp_rejects);
+        if (!idle) COUNT(disp_rejects);
         uint32_t rc=display_original(device,layer_desc);
         atomic_fetch_sub(&M.hook_active,1u);
         return rc;
@@ -704,21 +703,20 @@ uint32_t fx_layer0_display_hook(uint32_t device,void *layer_desc) {
         if (ready>=0 && claim(&rear.bank[ready].state,BANK_READY,BANK_WORKING)) {
             Bank *bank=&rear.bank[ready];
             if (atomic_load(&bank->ticket)==ticket && atomic_load(&bank->generation)>r->presented_generation &&
-                fresh(now,bank->captured_ms)) selected=ready;
+                bank_fresh(bank,now)) selected=ready;
             else atomic_store(&bank->state,BANK_FREE);
         }
         /* If the old route retains four leases, a stock frame allows this
          * route's sole remaining bank to retire and cycle on its own VSync. */
         if (selected<0 && previous>=0 && route_banks(index^1u)<BANKS-1 &&
-            atomic_load(&rear.bank[previous].ticket)==ticket && keep_current(r,&rear.bank[previous],now))
+            atomic_load(&rear.bank[previous].ticket)==ticket && bank_fresh(&rear.bank[previous],now))
             selected=previous;
     }
 
     /* Recheck admission just before replacing the stack descriptor. If stock
      * later enters its suspend cache path, quarantine the escaped allocation. */
     if (selected>=0 && (observe_route()!=ticket || !can_substitute(index,ticket,d) ||
-                        !(selected==previous ? keep_current(r,&rear.bank[selected],now_ms()) :
-                                               fresh(now_ms(),rear.bank[selected].captured_ms)))) {
+                        !bank_fresh(&rear.bank[selected],now_ms()))) {
         if (selected!=previous) atomic_store(&rear.bank[selected].state,BANK_FREE);
         selected=-1;
     }
@@ -745,7 +743,6 @@ uint32_t fx_layer0_display_hook(uint32_t device,void *layer_desc) {
                 replace_sink(index,selected,ticket);
                 atomic_store(&M.hw_current,selected);
                 if (selected!=previous) {
-                    r->jpeg_kept_ms=0;
                     record_present(index,bank,now_ms());
                     COUNT(disp_substituted);
                     if (index==LCD) COUNT(lcd_substituted);
@@ -788,7 +785,8 @@ void fx_layer0_vsync_hook(uint32_t route) {
         RouteState *r=&rear.route[index];
         uint64_t seq=atomic_fetch_add(vsync_seq(index),1u)+1u;
         COUNT(vsync_ticks);
-        if (claim(&rear.display_claim,0,1)) {
+        int leased=hardware_pending()!=0;
+        if (leased && claim(&rear.display_claim,0,1)) {
             atomic_store(&M.disp_shadow_flag,u8(DISP+LAYER0_SHADOW_FLAG));
             if (atomic_load(&M.active_banks_mask)) {
                 refresh_cached_banks();
@@ -807,17 +805,23 @@ void fx_layer0_vsync_hook(uint32_t route) {
                 retire_banks(index,seq,visible(index) ? now_ms() : UINT64_MAX);
             }
             atomic_store(&rear.display_claim,0);
-        } else COUNT(vsync_claim_misses);
+        } else if (leased) COUNT(vsync_claim_misses);
     }
     FN(STOCK_VSYNC,void (*)(uint32_t))(route);
     atomic_fetch_sub(&M.hook_active,1u);
+}
+
+/* On first selection JPEG is still preparing. A preview re-enable copies the
+ * same look while JPEG remains selected. Neither path may cross a new ticket. */
+static int output_current(const FxZ8LutOutput *output) {
+    return (__atomic_load_n(output->permit,__ATOMIC_ACQUIRE)|1u)==output->ticket;
 }
 
 __attribute__((minsize,noinline))
 static FxResult prepare_look(RearState *s,const FxZ8LutOutput *output) {
     if (!fx_z8_lut_output_valid(output)) return FX_ARGUMENT;
     uint32_t epoch=fx_z8_lut_io_epoch(&rear_io);
-    if (!epoch || !fx_z8_lut_output_closed(output)) return FX_STALE;
+    if (!epoch || !output_current(output)) return FX_STALE;
     /* Keep JPEG selection available after a rear helper loses its lease. */
     if (s->grade_quarantined) return FX_OK;
     if (s->closing) return FX_BUSY;
@@ -832,7 +836,7 @@ static FxResult prepare_look(RearState *s,const FxZ8LutOutput *output) {
     FxZ8LutCopy copy={.cube=s->look,.cube_bytes=sizeof(*s->look)};
     FxResult result=(FxResult)s->jpeg(Z8_LUT_COPY,&copy);
     if (result!=FX_OK) return result;
-    if (!atomic_load(&M.online) || fx_z8_lut_io_epoch(&rear_io)!=epoch || !fx_z8_lut_output_closed(output)) return FX_STALE;
+    if (!atomic_load(&M.online) || fx_z8_lut_io_epoch(&rear_io)!=epoch || !output_current(output)) return FX_STALE;
     atomic_store(&M.lut_bytes,copy.file_bytes);
     atomic_store(&M.grid,s->look->grid);
     atomic_store(&photo_rear_evidence.ready,0);
@@ -902,15 +906,32 @@ static FxResult prepare(RearState *s,uint64_t *slice_start) {
     return FX_OK;
 }
 
-static int source_generation_current(const RouteState *r,const FrameMeta *slot,uint64_t gen) {
-    return atomic_load_explicit(&slot->seq,memory_order_acquire)==gen &&
-           atomic_load_explicit(&r->history_head,memory_order_acquire)-gen<=4u;
-}
-
 typedef struct {
     uintptr_t y,uv;
     const FrameMeta *slot;
+    uint64_t checked_head;
 } SourcePlanes;
+
+static __attribute__((minsize,noinline)) int source_generation_current(const RouteState *r,SourcePlanes *source,
+                                                                       const Stage *stage) {
+    uint64_t head=atomic_load_explicit(&r->history_head,memory_order_acquire);
+    if (head-stage->generation>4u || atomic_load_explicit(&source->slot->seq,memory_order_acquire)!=stage->generation)
+        return 0;
+    /* The pool protects allocation ownership. A new frame can reuse the
+     * same planes between bands without changing their allocation. */
+    for (uint64_t seen=source->checked_head;seen<head;) {
+        ++seen;
+        const FrameMeta *slot=&r->history[seen&(HISTORY-1u)];
+        if (atomic_load_explicit(&slot->seq,memory_order_acquire)!=seen) return 0;
+        uintptr_t y=atomic_load_explicit(&slot->y,memory_order_relaxed);
+        uint64_t stamp=atomic_load_explicit(&slot->stamp,memory_order_relaxed);
+        atomic_thread_fence(memory_order_acquire);
+        if (atomic_load_explicit(&slot->seq,memory_order_acquire)!=seen ||
+            (y==source->y && stamp!=stage->stamp)) return 0;
+    }
+    source->checked_head=head;
+    return 1;
+}
 
 static int read_source_frame(RearState *s,uint32_t ticket,Stage *snapshot,SourcePlanes *source) {
     unsigned index=ticket&ROUTE_MASK;
@@ -937,7 +958,7 @@ static int read_source_frame(RearState *s,uint32_t ticket,Stage *snapshot,Source
     uint64_t now=now_ms();
     if (now==UINT64_MAX || now<captured_ms || now-captured_ms>SOURCE_MAX_AGE_MS) return 0;
     if (!source_planes(&geometry[index],y,uv)) return 0;
-    *source=(SourcePlanes){y,uv,slot};
+    *source=(SourcePlanes){y,uv,slot,head};
     *snapshot=(Stage){.cpu=s->stage_cpu,.captured_ms=captured_ms,.captured_tick=captured_tick,
                       .stamp=stamp,.generation=gen,.copy_mode=atomic_load(&M.copy_mode),.ticket=ticket};
     return 1;
@@ -969,14 +990,14 @@ static __attribute__((minsize,noinline)) int copy_band(const Stage *stage,uintpt
     return 0;
 }
 
-static __attribute__((minsize,noinline)) int copy_source_frame(RearState *s,const Stage *stage,const SourcePlanes *source,
+static __attribute__((minsize,noinline)) int copy_source_frame(RearState *s,const Stage *stage,SourcePlanes *source,
                              int use_helpers) {
     uint32_t ticket=stage->ticket;
     unsigned index=ticket&ROUTE_MASK;
     const Geometry *g=&geometry[index];
     unsigned width=g->width, height=g->height;
     RouteState *r=&s->route[index];
-    uint64_t gen=stage->generation, captured_ms=stage->captured_ms;
+    uint64_t captured_ms=stage->captured_ms;
     uint64_t copy_start=ticks();
     unsigned chunk_rows=stage->copy_mode==1u ? COPY_CHUNK_UNCACHED_ROWS : COPY_CHUNK_CACHED_ROWS;
     int paired=index==EVF && use_helpers && stage->copy_mode!=1u;
@@ -984,7 +1005,7 @@ static __attribute__((minsize,noinline)) int copy_source_frame(RearState *s,cons
     unsigned total=paired ? height : height+height/2u;
     for (unsigned row=0;row<total;) {
         if (use_helpers && fx_z8_lut_frame_count(&rear_io)) return 0;
-        if (!worker_layout(s,ticket) || !armed() || !source_generation_current(r,source->slot,gen))
+        if (!worker_layout(s,ticket) || !armed() || !source_generation_current(r,source,stage))
             goto metadata_changed;
         uint64_t now=now_ms();
         if (now==UINT64_MAX || now<captured_ms || now-captured_ms>SOURCE_MAX_AGE_MS) return 0;
@@ -992,7 +1013,7 @@ static __attribute__((minsize,noinline)) int copy_source_frame(RearState *s,cons
             COUNT(enqueue_skipped_busy);
             return 0;
         }
-        if (!pool_owns_source(source->y,&owner) || !source_generation_current(r,source->slot,gen)) {
+        if (!pool_owns_source(source->y,&owner) || !source_generation_current(r,source,stage)) {
             POOL_UNLOCK(POOL_MUTEX);
             goto metadata_changed;
         }
@@ -1006,11 +1027,11 @@ static __attribute__((minsize,noinline)) int copy_source_frame(RearState *s,cons
             matches=copy_band(stage,source->uv,width,first/2u,count/2u,height/2u,1);
         POOL_UNLOCK(POOL_MUTEX);
         if (!matches) goto source_changed;
-        if (!source_generation_current(r,source->slot,gen)) goto metadata_changed;
+        if (!source_generation_current(r,source,stage)) goto metadata_changed;
         row+=count;
         fx_z8_heartbeat_progress(FX_Z8_HB_REAR_STEP);
     }
-    if (!worker_layout(s,ticket) || !armed() || !source_generation_current(r,source->slot,gen))
+    if (!worker_layout(s,ticket) || !armed() || !source_generation_current(r,source,stage))
         goto metadata_changed;
 
     timed(&M.copy_us,&M.max_copy_us,duration_us(copy_start));
@@ -1132,12 +1153,14 @@ static int preview_abort(void *context) {
     return 1;
 }
 
-static int preview_grade_checkpoint(PreviewGrade *job) {
+static __attribute__((noinline,minsize)) int preview_grade_checkpoint(PreviewGrade *job) {
     return !jpeg_smp_cancelled(&job->smp) && !preview_abort(job);
 }
 
-static void preview_grade_rows(void *context,unsigned slot,unsigned neon_status) {
+static __attribute__((minsize)) void preview_grade_rows(void *context,unsigned slot,unsigned neon_status) {
     PreviewGrade *job=context;
+    int solo=!slot && !job->helpers;
+    uint64_t yield_mark=solo ? ticks() : 0;
     unsigned heartbeat=FX_Z8_HB_REAR_STEP+slot;
     fx_z8_heartbeat_enter(heartbeat,FX_Z8_STAGE_REAR_GRADE,0,job->stage.ticket);
     int reserved=job->reserve_first;
@@ -1163,6 +1186,15 @@ static void preview_grade_rows(void *context,unsigned slot,unsigned neon_status)
         CV_CLEAN(job->frame.dst_uv+first/2u*width,(end-first)/2u*width,0);
         barrier();
         fx_z8_heartbeat_progress(heartbeat);
+        /* The snapshot is private and the pool lock has been released. Give
+         * equal-priority Core 1 tasks a turn without delaying a helper join. */
+        if (solo && end<job->rows.height && duration_us(yield_mark)>=SOLO_GRADE_SLICE_US) {
+            if (!preview_delay(&yield_mark)) {
+                atomic_store_explicit(&job->result,FX_EMPTY,memory_order_release);
+                break;
+            }
+            if (!preview_grade_checkpoint(job)) break;
+        }
     }
 done:
     if (slot) fx_z8_heartbeat_idle(heartbeat);
@@ -1200,7 +1232,7 @@ static FxResult finish_late_grade(RearState *s) {
 }
 
 static __attribute__((minsize,noinline))
-FxResult grade(RearState *s,const Stage *stage,const SourcePlanes *source,Bank *bank,unsigned neon,
+FxResult grade(RearState *s,const Stage *stage,SourcePlanes *source,Bank *bank,unsigned neon,
                unsigned core,unsigned helpers) {
     const Geometry *g=&geometry[stage->ticket&ROUTE_MASK];
     uint8_t *output=(uint8_t *)bank->cpu_y;
@@ -1400,7 +1432,6 @@ static __attribute__((minsize,noinline)) uint32_t make_frame(RearState *s) {
             atomic_store(&M.helper_sentinel[i],jpeg_smp_neon_status(i+1u));
         Stage snapshot;
         SourcePlanes source;
-        if (index==LCD && neon) s->last_neon_frame_ms=now;
         uint64_t frame_start=ticks();
         fx_z8_heartbeat_enter(FX_Z8_HB_REAR_STEP,FX_Z8_STAGE_REAR_COPY,0,ticket);
         rc=read_source_frame(s,ticket,&snapshot,&source) ?
@@ -1422,6 +1453,8 @@ static __attribute__((minsize,noinline)) uint32_t make_frame(RearState *s) {
             if (!s->pending_bank && !s->grade_quarantined) atomic_store(&bank->state,BANK_FREE);
             break;
         }
+        /* A failed snapshot leaves the next source eligible after the normal yield. */
+        if (index==LCD && neon) s->last_neon_frame_ms=now;
         timed(&M.frame_us,&M.max_frame_us,duration_us(frame_start));
         ++graded;
         last_activity_ms=now_ms();
@@ -1441,7 +1474,7 @@ static __attribute__((minsize,noinline)) uint32_t make_frame(RearState *s) {
 }
 
 static int display_drained(RearState *s) {
-    /* A display hook may have admitted a bank just before power_closing.
+    /* A display hook may have admitted a bank just before the gate closed.
      * Synchronize with that publisher before accepting an empty mask. */
     if (!claim(&s->display_claim,0,1)) return 0;
     int drained=!hardware_pending() && !atomic_load(&M.quarantined);
@@ -1458,7 +1491,6 @@ void fx_layer0_power_sync_hook(uint32_t command,uint64_t payload) {
     if (command==POWER_OFF_SYNC) fx_z8_lut_io_close(&rear_io,0);
     atomic_fetch_add(&M.hook_active,1u);
     if (command==POWER_OFF_SYNC) {
-        atomic_store(&rear.power_closing,1u);
         atomic_fetch_add(&photo_rear_power.off_calls,1u);
         uint32_t mask=atomic_load(&M.active_banks_mask);
         atomic_store(&photo_rear_power.before_mask,mask);
@@ -1494,7 +1526,6 @@ void fx_layer0_power_sync_hook(uint32_t command,uint64_t payload) {
     if (command==POWER_CANCEL_SYNC) {
         atomic_fetch_add(&photo_rear_power.cancel_calls,1u);
         fx_z8_lut_io_reopen(&rear_io,1);
-        if (fx_z8_lut_io_epoch(&rear_io)) atomic_store(&rear.power_closing,0u);
     }
     atomic_fetch_sub(&M.hook_active,1u);
 }
@@ -1523,7 +1554,8 @@ static FxResult retire_workspace(RearState *s,int allow_retained) {
                     now-s->stop_started_ms>=STOP_DRAIN_MS;
         /* Suspension cannot supply a replacement frame. A switch or resident
          * shutdown can retire the LUT while the hardware keeps the workspace. */
-        if (!allow_retained || (!atomic_load(&M.quarantined) && !atomic_load(&s->power_closing) &&
+        uint64_t io=__atomic_load_n(&rear_io.state,__ATOMIC_ACQUIRE);
+        if (!allow_retained || (!atomic_load(&M.quarantined) && !(io&FX_Z8_LUT_IO_EARLY_OFF) &&
                                 any_update_enabled() && !expired)) {
             atomic_store(&s->display_claim,0);
             return FX_BUSY;
@@ -1561,6 +1593,7 @@ static FxResult retire_workspace(RearState *s,int allow_retained) {
         int result=photo_workspace_release(&s->pool);
         atomic_store(&M.pool_result,result);
         if (result!=PHOTO_WS_OK) return result==PHOTO_WS_BUSY ? FX_BUSY : FX_CLOSE;
+        atomic_store(&M.surface_bytes,0u);
     }
     if (s->look) {
         FN(JPEG_LUT_HEAP_FREE,void (*)(void *))(s->look);
@@ -1603,6 +1636,8 @@ static __attribute__((minsize)) uint32_t worker(uint32_t op,void *data) {
         return current>=0 && atomic_load(&s->bank[current].ticket)==ticket &&
                atomic_load(&M.last_presented_generation)!=0;
     }
+    /* Revoke rear admission even when an existing grade still has to join. */
+    if (op==REAR_RETIRE) atomic_store(&M.enabled,0);
     if (!claim(&s->busy,0,1)) return FX_BUSY;
     uint32_t result;
     if (finish_late_grade(s)==FX_BUSY) result=FX_BUSY;
@@ -1651,7 +1686,6 @@ static FxResult event(void *ctx,uint32_t e) {
         return FX_OK;
     }
     if (e==FX_NATIVE_PACK_PUBLISH || e==FX_NATIVE_PACK_RESUME) {
-        atomic_store(&s->power_closing,0u);
         atomic_store(&M.online,1u);
         fx_z8_lut_io_reopen(&rear_io,0);
         return FX_OK;

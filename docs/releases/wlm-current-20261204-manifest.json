@@ -1,0 +1,154 @@
+{
+  "schema": "fenestra.z8-wlm-release/v1",
+  "target": "Nikon Z 8 C3.11",
+  "core": "cold-retry3",
+  "core_build_identity": "f06231d84970cda74ff6afcdb2aad7d03f6fe0bc4a3ec76c15a9cfd40654579a",
+  "stock_main_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",
+  "foundation_main_sha256": "0e0114267ef82caf78b7795a470192b434528ec0f4a8a6b031d1a003c4c63dfd",
+  "requires_id": "0x81947c592af69a37",
+  "plugins": [
+    {
+      "file": "FENESTRA/photo_tools.wlm",
+      "bytes": 773920,
+      "sha256": "f84fbea69f95b54f11afd9207f4ed1ffb2929264cfaa972ea34a16e50ce98bb4",
+      "source_artifact": "build/z8-crop-guard-wlm-20261128/plugins/FENESTRA/photo_tools.wlm",
+      "upgrade_group": "v051-five"
+    },
+    {
+      "file": "FENESTRA/framing.wlm",
+      "bytes": 597271,
+      "sha256": "e39682a62b7daad5474f92f8cc6d625a0a3fe30d2555970785bcb863e33ceab9",
+      "source_artifact": "build/z8-crop-guard-wlm-20261128/plugins/FENESTRA/framing.wlm",
+      "upgrade_group": "v051-five"
+    },
+    {
+      "file": "FENESTRA/prores.wlm",
+      "bytes": 553908,
+      "sha256": "dec0b049f4e602a6595530f67af0dc2801c0887af186450a108e33463fa17678",
+      "source_artifact": "build/z8-crop-guard-wlm-20261128/plugins/FENESTRA/prores.wlm",
+      "upgrade_group": "v051-five"
+    },
+    {
+      "file": "FENESTRA/h265.wlm",
+      "bytes": 567515,
+      "sha256": "f66280cb15cb2c5805431f1628d441454677c46e0c2fb21de087d8d002cd70dd",
+      "source_artifact": "build/z8-crop-guard-wlm-20261128/plugins/FENESTRA/h265.wlm",
+      "upgrade_group": "v051-five"
+    },
+    {
+      "file": "FENESTRA/log_colour.wlm",
+      "bytes": 606396,
+      "sha256": "9c67d1a56f92e25c6815ed9799b06c5d2e5bfec4eeaa64f5c6461a4e7963fe23",
+      "source_artifact": "build/z8-crop-guard-wlm-20261128/plugins/FENESTRA/log_colour.wlm",
+      "upgrade_group": "v051-five"
+    },
+    {
+      "file": "FENESTRA/cube_lut.wlm",
+      "bytes": 115249,
+      "sha256": "85042bd2cb2759b2d82d3bd120a553b2b02af508533960cd015f85bcc2054458",
+      "source_artifact": "z8-lut-route2-fix3-20261204/cube_lut.wlm",
+      "upgrade_group": "companion"
+    },
+    {
+      "file": "FENESTRA/card_wav.wlm",
+      "bytes": 23397,
+      "sha256": "f89e9b1842576ae872ee74c655318b4786b60859d306f4885bfd30051d34a125",
+      "source_artifact": "build/z8-record-coalesce-20261125/card/FENESTRA/card_wav.wlm",
+      "upgrade_group": "companion"
+    },
+    {
+      "file": "FENESTRA/portrait_video.wlm",
+      "bytes": 8480,
+      "sha256": "9fee9e580c93d684b53faf9ae79ecbf826e5bdc3d6daa6b3047afa3626a31336",
+      "source_artifact": "build/z8-record-coalesce-20261125/card/FENESTRA/portrait_video.wlm",
+      "upgrade_group": "companion"
+    }
+  ],
+  "date": "2026-12-04",
+  "tag": "wlm-2026.12.04-current",
+  "base_release": "wlm-2026.11.28-current",
+  "camera_tested": false,
+  "firmware_included": false,
+  "offline_verification": {
+    "production_c": {
+      "result": 0,
+      "bytes": 2737424,
+      "selection": 1407,
+      "entries": [
+        1083244744,
+        1083048136,
+        1083113672,
+        1083179208,
+        1083310280,
+        1083375616,
+        1083457788,
+        1086193664,
+        1082982760,
+        1086233884,
+        1086266312,
+        1085688148
+      ],
+      "allocations": 17,
+      "peak": 5607712,
+      "live": 0
+    },
+    "python_bytes_equal": true,
+    "overlapping_image_pages": 0,
+    "records": 901,
+    "pages": 697,
+    "cold_scan": [
+      {
+        "fit": "first-fit",
+        "pool_bytes": 7185013,
+        "frozen_budget": 33554432,
+        "initial_largest_free": 6775360,
+        "scan_result": 0,
+        "scan_files": 8,
+        "scan_native_components": 15,
+        "scan_peak": 1577424,
+        "scan_peak_with_overhead": 1577808,
+        "scan_retained": 1114417,
+        "scan_largest_free": 5324608,
+        "largest_read": 773921,
+        "frontend_bytes": 28909,
+        "compose_result": 0,
+        "compose_combined_peak": 6722129,
+        "compose_peak_with_overhead": 6723088,
+        "compose_retained": 3851841,
+        "retained_after_release_native": 2770045,
+        "failed_allocation": 0,
+        "failed_free": 0,
+        "failed_largest_free": 0,
+        "plan_bytes": 2737424,
+        "selection": 1407,
+        "seal_result": 0
+      },
+      {
+        "fit": "best-fit",
+        "pool_bytes": 7185013,
+        "frozen_budget": 33554432,
+        "initial_largest_free": 6775360,
+        "scan_result": 0,
+        "scan_files": 8,
+        "scan_native_components": 15,
+        "scan_peak": 1577424,
+        "scan_peak_with_overhead": 1577808,
+        "scan_retained": 1114417,
+        "scan_largest_free": 5324608,
+        "largest_read": 773921,
+        "frontend_bytes": 28909,
+        "compose_result": 0,
+        "compose_combined_peak": 6722129,
+        "compose_peak_with_overhead": 6723088,
+        "compose_retained": 3851841,
+        "retained_after_release_native": 2770045,
+        "failed_allocation": 0,
+        "failed_free": 0,
+        "failed_largest_free": 0,
+        "plan_bytes": 2737424,
+        "selection": 1407,
+        "seal_result": 0
+      }
+    ]
+  }
+}

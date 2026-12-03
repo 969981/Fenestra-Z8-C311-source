@@ -12,9 +12,16 @@
 #include "fenestra_z8_photo_lut.h"
 #include "jpeg_lut_foundation.h"
 
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+#include "fenestra_sha256.h"
+#define JPEG_CAPTURE_ENABLED 0
+#else
+#define JPEG_CAPTURE_ENABLED 1
+#endif
+
 enum { IDLE, ARMED, RUNNING, APPLIED, SKIPPED, RETAINED, LOADING, PREPARING, CLEANUP, PREVIEWS };
 enum { CARD = 1, FORMAT, MEMORY, LAYOUT, ENCODE, CLOSE, TIMING, PAIRING, DSP_ERROR, CUBE_ERROR,
-       RELEASE_MODE, SMP_STUCK, FILE_MISSING };
+       RELEASE_MODE, SMP_STUCK, FILE_MISSING, MEDIA_UNAVAILABLE };
 enum { LUT_STATUS = 1, LUT_ARM, LUT_CANCEL, LUT_ARM_XM6, LUT_ARM_FILE, LUT_ARM_LINKED };
 enum { DX_CPU, XM6_TEST, XM6_FILE, ARM_3D_FILE };
 enum { MAIN, HD, VGA, THUMB, IMAGE_COUNT };
@@ -22,7 +29,7 @@ enum { JOB_EMPTY, JOB_READY, JOB_WORKING, JOB_RETURNED };
 enum { STAGING_BYTES = 24 * 1024 * 1024, PAD = 512, READ_CHUNK = 32768,
        ROW_BYTES = 4096, BAKE_STEP = 8192, XM6_STAGE_BYTES = 96 * 1024 * 1024,
        XM6_CAPTURE_SECONDS = 2, SNAPSHOT_PLANE = 8256 * 5504, COOP_HZ = 100,
-       CAPTURE_ROWS = 32, ARM_GRADE_ROWS = 16, ARM_FALLBACK_HZ = 250, ARM_FALLBACK_DELAY = 3 };
+       CAPTURE_ROWS = 32, ARM_GRADE_ROWS = 16, ARM_FALLBACK_SLICE_US = 3750, ARM_FALLBACK_DELAY = 3 };
 enum { HELPER_YIELD_US = 20000, US_PER_SECOND = 1000000 };
 enum { ARM_CACHE_BYTES = CUBE_FRAME_CACHE_WORDS * sizeof(uint32_t) };
 enum { LUT_CACHE_SLOTS = 2, LUT_CACHE_VERSION = 1 };
@@ -34,8 +41,21 @@ _Static_assert(ARM_CACHE_BYTES <= XM6_ARENA && ARM_CACHE_BYTES % 64 == 0,
 typedef struct {
     char active[FX_Z8_LUT_PATH_BYTES];
     char cached[LUT_CACHE_SLOTS][FX_Z8_LUT_PATH_BYTES];
+#if defined(FX_Z8_LUT_SHARED_OUTPUT) && JPEG_CAPTURE_ENABLED
+    /* The worker's line buffer leaves the fixed state page to make room
+     * for the eight static burst slots. */
+    char line[CUBE_LINE];
+#endif
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+    FxSha256 source_hash;
+    uint8_t source_digest[32], cached_digests[LUT_CACHE_SLOTS][32];
+#endif
 } LutReadPaths;
-_Static_assert(sizeof(LutReadPaths) == 192, "read scratch path tail");
+#if defined(FX_Z8_LUT_SHARED_OUTPUT) && JPEG_CAPTURE_ENABLED
+_Static_assert(sizeof(LutReadPaths) == 192 + CUBE_LINE, "read scratch path and parser tail");
+#else
+_Static_assert(sizeof(LutReadPaths) == (JPEG_CAPTURE_ENABLED ? 192 : 400), "read scratch path tail");
+#endif
 
 typedef struct {
     uint32_t layout, depth;
@@ -63,7 +83,9 @@ typedef struct {
     uint32_t card_uncertain;
     int32_t fd;
     uint32_t used, total, calls;
+#if !defined(FX_Z8_LUT_SHARED_OUTPUT) || !JPEG_CAPTURE_ENABLED
     char line[CUBE_LINE];
+#endif
     uint32_t *baked;
     uint32_t bake_pos, final_phase;
     uint64_t transform_ticks;
@@ -97,7 +119,7 @@ typedef struct {
     /* Parked eager surfaces: 0 none, PARK_WAIT until the release gate opens,
      * PARK_REARM while rebuilding, otherwise the gate-open time in counter/64
      * units with the low bits 0b10. */
-    uint32_t park_state;
+    _Atomic uint32_t park_state;
     _Atomic uint32_t completed;
     uint32_t pool_uncertain;
     uint64_t uncertain_handle;
@@ -116,6 +138,7 @@ typedef struct {
     _Atomic uint32_t capture_ticket;
     _Atomic(FxZ8LutIoGate *) io;
     _Atomic uint32_t io_epoch;
+    uint32_t fd_mount;
 #endif
     char *read_scratch;
 } JpegLut;
@@ -125,10 +148,11 @@ static LutReadPaths *lut_paths(const JpegLut *test) {
 }
 
 __attribute__((used)) const uint32_t fx_z8_jpeg_snapshot_meta[] = {
-    1, offsetof(JpegLut, copy_ticks), offsetof(JpegLut, dsp_ticks), offsetof(JpegLut, sample_xy),
+    2, offsetof(JpegLut, copy_ticks), offsetof(JpegLut, dsp_ticks), offsetof(JpegLut, sample_xy),
     offsetof(JpegLut, job_phase), offsetof(JpegLut, snapshot_handle),
     offsetof(JpegLut, cpu_frames), offsetof(JpegLut, cpu_ticks), offsetof(JpegLut, reference),
-    offsetof(JpegLut, copy_yields), offsetof(JpegLut, cpu_yields), offsetof(JpegLut, submit_stock_only)
+    offsetof(JpegLut, copy_yields), offsetof(JpegLut, cpu_yields), offsetof(JpegLut, submit_stock_only),
+    READ_CHUNK + sizeof(LutReadPaths)
 };
 
 static JpegLut probe = {.fd = -1};
@@ -136,7 +160,8 @@ static _Atomic uint32_t online;
 
 enum { JPEG_STAGED = 1u, JPEG_FALLBACK = 2u, JPEG_TIMEOUT = 4u, JPEG_INTERRUPTED = 8u,
        JPEG_DIRECT = 16u, JPEG_ENCODE_FAILED = 32u, JPEG_CONTENTION = 64u, JPEG_QUEUE_FULL = 128u,
-       JPEG_STOCK_ONLY = 256u };
+       JPEG_STOCK_ONLY = 256u, JPEG_RELEASE_GATE = 512u, JPEG_REARM = 1024u,
+       JPEG_LAYOUT = 2048u, JPEG_PAIRING = 4096u, JPEG_NOT_READY = 8192u, JPEG_PROCESSING = 16384u };
 
 typedef struct {
     uint64_t start, end, cache_ticks;
@@ -161,21 +186,20 @@ static uintptr_t encoder_task;
 static unsigned encoder_neon;
 static _Atomic unsigned heartbeat_lanes;
 
-enum { BURST_SLOTS = 4, BURST_WAIT_MS = 1200, BURST_BASE_MS = 1500,
-       BURST_DEPTH_MS = 500, BURST_MAX_MS = 3500, BURST_OWNED = 1, BURST_WAITING = 1u << 29 };
-#define BURST_ABANDONED (UINT32_C(1) << 31)
-#define BURST_PREVIEW (UINT32_C(1) << 30)
-#define BURST_ORDER_MASK (BURST_WAITING - 1u)
+enum { BURST_SLOTS = 8, BURST_WAIT_MS = 6000, BURST_BASE_MS = 4000,
+       BURST_DEPTH_MS = 1500, BURST_MAX_MS = 15000, BURST_OWNED = 1,
+       BURST_WAITING = 2, BURST_ABANDONED = 4, BURST_PREVIEW = 8 };
 #define BURST_FREE UINT32_MAX
-_Static_assert(BURST_BASE_MS + BURST_DEPTH_MS * (BURST_SLOTS - 1u) <= BURST_MAX_MS,
-               "table bounds the exposure deadline");
+_Static_assert(BURST_SLOTS < FX_Z8_LUT_IO_FRAME / FX_Z8_LUT_IO_FRAME_ONE,
+               "frame leases cover every slot and the next admission attempt");
 
 typedef struct {
     uintptr_t owner, preview_owner;
-    uint64_t deadline, selection;
+    uint64_t deadline, selection, wait_end;
     _Atomic uint32_t turn;
     uint32_t number, next_image;
 } BurstExposure;
+_Static_assert(sizeof(BurstExposure) == 56, "JPEG burst slot state budget");
 
 /* The metadata lock is held only for bounded slot scans. Each nonzero turn
  * reserves its slot until that hook releases it. The phase CAS separately
@@ -193,6 +217,21 @@ __attribute__((used, retain, section(".burst_data"))) struct {
 
 _Static_assert(sizeof(fx_z8_jpeg_burst_telemetry) == 40, "JPEG burst telemetry layout");
 #define BURST_METRICS fx_z8_jpeg_burst_telemetry
+
+/* Keep the legacy burst block intact. Skip counters include stock paths
+ * before frame admission. Each flag's bit number, starting at bit 2, indexes
+ * its counter. Non-skip flags leave their slots reserved and zero. */
+__attribute__((used, retain, section(".burst_data"))) struct {
+    uint32_t version, bytes;
+    _Atomic uint32_t reason[13];
+} fx_z8_jpeg_skip_telemetry = {1, sizeof(fx_z8_jpeg_skip_telemetry), {0}};
+
+_Static_assert(sizeof(fx_z8_jpeg_skip_telemetry) == 60, "JPEG skip telemetry layout");
+
+static void jpeg_count_skip(uint32_t reason) {
+    atomic_fetch_add_explicit(&fx_z8_jpeg_skip_telemetry.reason[__builtin_ctz(reason) - 2], 1,
+                              memory_order_relaxed);
+}
 
 __attribute__((noinline, minsize))
 static void jpeg_flight(uint16_t event, uint16_t flags, uint32_t a, uint32_t b, uint32_t c) {
@@ -432,26 +471,28 @@ static int close_cube(JpegLut *test) {
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
     FxZ8LutIoGate *io = atomic_load_explicit(&test->io, memory_order_relaxed);
     jpeg_card_heartbeat(FX_Z8_HB_CARD_DRIVE);
-    /* The gate can be closed by Early OFF while this descriptor still owns
-     * its original epoch. A different mount can reuse the descriptor number. */
-    int owned = CARD_DRIVE() == test->fd_drive && test->fd_epoch &&
-                (__atomic_load_n(&io->state, __ATOMIC_ACQUIRE) >> 32) == test->fd_epoch;
+    /* Reopening admission leaves descriptors on the same physical mount
+     * valid. A different mount can reuse the descriptor number. */
+    int owned = CARD_DRIVE() == test->fd_drive && test->fd_mount &&
+                fx_z8_lut_io_mount(io) == test->fd_mount;
     if (owned) jpeg_card_heartbeat(FX_Z8_HB_CARD_CLOSE);
 #else
     int owned = CARD_DRIVE() == test->fd_drive;
 #endif
-    int closed = owned && !CARD_CLOSE(test->fd);
+    uint32_t status = owned ? CARD_CLOSE(test->fd) : FX_STALE;
+#ifdef FX_Z8_LUT_SHARED_OUTPUT
+    if (status) fx_z8_lut_card_failure(owned ? FX_Z8_HB_CARD_CLOSE : FX_Z8_HB_CLOSE_OWNER,
+                                      status, test->fd_drive, test->fd_epoch);
+#endif
+    if (status) {
+        test->card_uncertain = 1;
+        test->reason = CLOSE;
+    } else test->fd = -1;
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
     fx_z8_lut_io_drop(io);
     jpeg_worker_heartbeat();
 #endif
-    if (closed) {
-        test->fd = -1;
-        return 1;
-    }
-    test->card_uncertain = 1;
-    test->reason = CLOSE;
-    return 0;
+    return !status;
 }
 
 static void clear_cached_lut(PreparedLut *entry) {
@@ -504,7 +545,7 @@ static uint32_t finish(JpegLut *test, uint32_t phase) {
         if (!release_handle(&test->spacer)) released = 0;
     }
     if (!released) {
-        test->reason = MEMORY;
+        if (!test->card_uncertain) test->reason = MEMORY;
         phase = RETAINED;
     } else {
         test->staging_handle = 0;
@@ -518,7 +559,7 @@ static uint32_t finish(JpegLut *test, uint32_t phase) {
 }
 
 static uint32_t open_cube(JpegLut *test) {
-    const LutReadPaths *paths = lut_paths(test);
+    LutReadPaths *paths = lut_paths(test);
     char path[12 + FX_Z8_LUT_PATH_BYTES] = "A:\\FENESTRA\\";
     memcpy(path + 12, paths->active, sizeof(paths->active));
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
@@ -539,10 +580,14 @@ static uint32_t open_cube(JpegLut *test) {
         }
         test->verifying = test->candidate && !test->retry_parse;
     }
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+    fx_sha256_init(&paths->source_hash);
+#endif
     /* Verification streams the file through the owned read buffer and only
      * allocates a parsed CUBE when content must be parsed. */
     if (!test->verifying && !test->cube) {
-        uint32_t bytes = (uint32_t)sizeof(*test->cube) + (test->eager ? (uint32_t)sizeof(Xm6Curves) : 0u);
+        uint32_t bytes = (uint32_t)sizeof(*test->cube) +
+                         (JPEG_CAPTURE_ENABLED && test->eager ? (uint32_t)sizeof(Xm6Curves) : 0u);
         test->cube = HEAP_ALLOC(bytes, 0);
         if (!test->cube) return MEMORY;
     }
@@ -550,17 +595,28 @@ static uint32_t open_cube(JpegLut *test) {
     FxZ8LutIoGate *io = atomic_load_explicit(&test->io, memory_order_relaxed);
     uint32_t epoch = atomic_load_explicit(&test->io_epoch, memory_order_relaxed);
     if (!jpeg_io_take(io, epoch)) return CARD;
+    test->fd_mount = fx_z8_lut_io_mount(io);
+    if ((test->fd_mount & 255u) != (uint8_t)path[0]) {
+        fx_z8_lut_io_drop(io);
+        return MEDIA_UNAVAILABLE;
+    }
     jpeg_card_heartbeat(FX_Z8_HB_CARD_OPEN);
 #endif
     uint32_t fd = (uint32_t)CARD_OPEN(path, 0, 0);
     int opened = (fd >> 16) <= 1u && (fd & 0xffffu) <= 0x1du;
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
     jpeg_worker_heartbeat();
-    if (!opened) fx_z8_lut_io_drop(io);
+    if (!opened) {
+        fx_z8_lut_card_failure(FX_Z8_HB_CARD_OPEN, fd, path[0], epoch);
+        fx_z8_lut_io_drop(io);
+    }
     test->fd_epoch = epoch;
 #endif
-    if (!opened) return fd == UINT32_C(0x80000010) ? FILE_MISSING : CARD;
-    /* Pin the original mount admission until the descriptor's owner closes. */
+    if (!opened) {
+        if (fd == UINT32_C(0x80000010)) return FILE_MISSING;
+        return fx_z8_lut_media_error(fd) ? MEDIA_UNAVAILABLE : CARD;
+    }
+    /* Pin a card reference until the descriptor's owner closes. */
     test->fd = (int32_t)fd;
     test->fd_drive = path[0];
     if (!test->verifying) jpeg_cube_init(test->cube);
@@ -569,45 +625,69 @@ static uint32_t open_cube(JpegLut *test) {
 
 static uint32_t read_cube(JpegLut *test) {
     char *buffer = test->read_scratch;
+#if defined(FX_Z8_LUT_SHARED_OUTPUT) && JPEG_CAPTURE_ENABLED
+    char *line = lut_paths(test)->line;
+#else
+    char *line = test->line;
+#endif
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+    LutReadPaths *paths = lut_paths(test);
+#endif
     uint32_t done = 0;
     if (++test->calls > CUBE_MAX_BYTES / READ_CHUNK + 64u) return CARD;
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
     FxZ8LutIoGate *io = atomic_load_explicit(&test->io, memory_order_relaxed);
     if (!jpeg_io_take(io, test->fd_epoch)) return CARD;
+    if (fx_z8_lut_io_mount(io) != test->fd_mount) {
+        fx_z8_lut_io_drop(io);
+        return MEDIA_UNAVAILABLE;
+    }
     jpeg_card_heartbeat(FX_Z8_HB_CARD_READ);
 #endif
     uint32_t result = CARD_READ(test->fd, buffer, READ_CHUNK, &done);
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
+    if (result) fx_z8_lut_card_failure(FX_Z8_HB_CARD_READ, result,
+                                      test->fd_drive, test->fd_epoch);
     fx_z8_lut_io_drop(io);
     jpeg_worker_heartbeat();
 #endif
-    if (result || done > READ_CHUNK) return CARD;
+    if (result || done > READ_CHUNK) return fx_z8_lut_media_error(result) ? MEDIA_UNAVAILABLE : CARD;
     if (done > CUBE_MAX_BYTES - test->total) return FORMAT;
     uint32_t offset = test->total;
     test->total += done;
     uint64_t interval = frequency() / COOP_HZ, next = counter() + interval;
     for (uint32_t i = 0; i < done; ++i) {
-        if (!(i & 255u) && yield_due(&next, interval, counter())) return TIMING;
+        if (!(i & 255u)) {
+            if (yield_due(&next, interval, counter())) return TIMING;
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+            uint32_t block = done - i;
+            if (fx_sha256_update(&paths->source_hash, buffer + i, block > 256u ? 256u : block) != FX_OK)
+                return FORMAT;
+#endif
+        }
         if (test->eager) {
             test->file_hash = (test->file_hash ^ (uint8_t)buffer[i]) * UINT64_C(1099511628211);
             if (test->verifying) continue;
         }
         if (buffer[i] != '\n') {
-            if (!buffer[i] || test->used == sizeof(test->line) - 1u) return FORMAT;
-            test->line[test->used++] = buffer[i];
+            if (!buffer[i] || test->used == CUBE_LINE - 1u) return FORMAT;
+            line[test->used++] = buffer[i];
             continue;
         }
-        test->line[test->used] = 0;
-        char *line = test->line;
+        line[test->used] = 0;
+        char *text = line;
         if (offset + i == test->used && test->used >= 3 && (uint8_t)line[0] == 0xef &&
-            (uint8_t)line[1] == 0xbb && (uint8_t)line[2] == 0xbf) line += 3;
-        if (!jpeg_cube_line(test->cube, line)) return FORMAT;
+            (uint8_t)line[1] == 0xbb && (uint8_t)line[2] == 0xbf) text += 3;
+        if (!jpeg_cube_line(test->cube, text)) return FORMAT;
         test->used = 0;
     }
     if (done) return 0;
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+    fx_sha256_final(&paths->source_hash, paths->source_digest);
+#endif
     if (test->verifying) return close_cube(test) ? 0u : CLOSE;
-    test->line[test->used] = 0;
-    if ((test->used && !jpeg_cube_line(test->cube, test->line)) || !jpeg_cube_finish(test->cube)) return FORMAT;
+    line[test->used] = 0;
+    if ((test->used && !jpeg_cube_line(test->cube, line)) || !jpeg_cube_finish(test->cube)) return FORMAT;
     return close_cube(test) ? 0u : CLOSE;
 }
 
@@ -1044,7 +1124,14 @@ static uint32_t advance_eager(JpegLut *test, uint32_t *phase) {
         if (failure || test->fd >= 0) return failure;
         if (test->verifying) {
             PreparedLut *entry = test->candidate;
-            if (entry->file_bytes != test->total || entry->hash != test->file_hash) {
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+            const LutReadPaths *paths = lut_paths(test);
+#endif
+            if (entry->file_bytes != test->total || entry->hash != test->file_hash
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+                || memcmp(paths->source_digest, paths->cached_digests[entry - lut_cache], sizeof(paths->source_digest))
+#endif
+                ) {
                 test->retry_parse = 1;
                 test->total = test->used = test->calls = 0;
                 return 0;
@@ -1069,16 +1156,20 @@ static uint32_t advance_eager(JpegLut *test, uint32_t *phase) {
         LutReadPaths *paths = lut_paths(test);
         memcpy(paths->cached[entry - lut_cache], paths->active, sizeof(paths->active));
         test->prepared = entry;
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+        memcpy(paths->cached_digests[entry - lut_cache], paths->source_digest, sizeof(paths->source_digest));
+#else
         Xm6Curves *curves = cached_curves(test->cube);
         if (!jpeg_cube_compile_curves(test->cube, curves->values, curves->source))
             test->use_xm6 = ARM_3D_FILE;
+#endif
         entry->kind = test->use_xm6;
         return 0;
     }
 
-    if (test->baked && test->bake_pos < CUBE_FRAME_CACHE_WORDS && !warm_slice(test)) return 0;
+    if (JPEG_CAPTURE_ENABLED && test->baked && test->bake_pos < CUBE_FRAME_CACHE_WORDS && !warm_slice(test)) return 0;
     test->prepared->version = LUT_CACHE_VERSION;
-    if (test->want_output && !test->staging) {
+    if (JPEG_CAPTURE_ENABLED && test->want_output && !test->staging) {
         if (!reopen_settled(test)) return 0;
         if (!acquire_staging(test)) return MEMORY;
         uint8_t *arena = test->staging + XM6_STAGE_BYTES;
@@ -1100,7 +1191,7 @@ static uint32_t advance_eager(JpegLut *test, uint32_t *phase) {
             return MEMORY;
         }
     }
-    if (test->baked && test->bake_pos < CUBE_FRAME_CACHE_WORDS) return 0;
+    if (JPEG_CAPTURE_ENABLED && test->baked && test->bake_pos < CUBE_FRAME_CACHE_WORDS) return 0;
     atomic_store_explicit(&test->output_enabled, test->want_output, memory_order_release);
     test->park_state = 0;
     *phase = ARMED;
@@ -1150,12 +1241,14 @@ static __attribute__((noinline, minsize)) void park_surfaces(JpegLut *test) {
 /* Run one bounded filesystem operation per worker request. The menu can
  * cancel between chunks, and no RTOS debug invocation performs file I/O. */
 static void advance(JpegLut *test) {
-    fx_z8_jpeg_lut_snapshot_work();
-    reap_capture(test);
+    if (JPEG_CAPTURE_ENABLED) {
+        fx_z8_jpeg_lut_snapshot_work();
+        reap_capture(test);
+    }
     uint32_t phase = atomic_load_explicit(&test->phase, memory_order_acquire);
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
     if (phase == ARMED) {
-        park_surfaces(test);
+        if (JPEG_CAPTURE_ENABLED) park_surfaces(test);
         return;
     }
 #endif
@@ -1171,7 +1264,7 @@ static void advance(JpegLut *test) {
         return;
     }
     uint32_t failure = 0;
-    if (test->eager) {
+    if (test->eager || !JPEG_CAPTURE_ENABLED) {
         failure = advance_eager(test, &phase);
     } else if (test->use_xm6 != XM6_TEST && !test->cube) {
         failure = open_cube(test);
@@ -1459,16 +1552,16 @@ static void grade_sample(GradeFrame *frame, CaptureSlice *slice) {
 }
 
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
-static int take_grade_helpers(const JpegLut *test, FxZ8LutIoGate *io, const GradeFrame *frame) {
+static FxResult take_grade_helpers(const JpegLut *test, FxZ8LutIoGate *io, const GradeFrame *frame) {
     const uint64_t until = counter() + frequency() * 12u / 1000u;
     const uint32_t epoch = atomic_load_explicit(&test->io_epoch, memory_order_relaxed);
     /* The admitted frame lease bars new rear dispatch. Only a frame already
      * using the helper pair can delay this one arena owner. */
     do {
-        if (fx_z8_lut_helpers_take(io, epoch, FX_Z8_LUT_HELPER_JPEG)) return 1;
-        if (TASK_DELAY(1u)) return 0;
+        if (fx_z8_lut_helpers_take(io, epoch, FX_Z8_LUT_HELPER_JPEG)) return FX_OK;
+        if (TASK_DELAY(1u)) return FX_INTERRUPTED;
     } while (counter() < until && !grade_abort((void *)frame));
-    return 0;
+    return FX_BUSY;
 }
 #endif
 
@@ -1503,7 +1596,10 @@ static Xm6Result stage_arm(JpegLut *test, unsigned image, const JpegInput *in, J
     frame->sc = cached_plane(source_uv, plane);
     frame->dy = (uint8_t *)cached_plane(out->y, plane);
     frame->dc = (uint8_t *)cached_plane(out->uv, plane);
-    if (!frame->sy || !frame->sc || !frame->dy || !frame->dc) return XM6_SKIPPED;
+    if (!frame->sy || !frame->sc || !frame->dy || !frame->dc) {
+        test->reason = LAYOUT;
+        return XM6_SKIPPED;
+    }
     unsigned helpers = 0, offload = 0;
     int dispatched = 1;
     FxResult joined = FX_OK;
@@ -1512,13 +1608,17 @@ static Xm6Result stage_arm(JpegLut *test, unsigned image, const JpegInput *in, J
     frame->heartbeat = heartbeat;
     frame->capture = test->capture_number;
     jpeg_heartbeat(heartbeat, FX_Z8_STAGE_JPEG_SMP_DISPATCH, frame->capture, image);
-    if (!jpeg_smp_can_schedule() || grade_abort(frame)) goto interrupted;
+    if (!jpeg_smp_can_schedule() || grade_abort(frame)) {
+        stats->flags |= JPEG_INTERRUPTED;
+        goto interrupted;
+    }
     /* CH keeps Core 1 available even for the two small preview encoders. */
     unsigned wanted = image <= HD ? 2u : !fx_z8_lut_single_frame();
     if (wanted) {
         FxZ8LutIoGate *io = atomic_load_explicit(&test->io, memory_order_relaxed);
-        if (!take_grade_helpers(test, io, frame)) {
-            if (!grade_abort(frame)) stats->flags |= JPEG_CONTENTION;
+        FxResult acquired = take_grade_helpers(test, io, frame);
+        if (acquired != FX_OK) {
+            stats->flags |= acquired == FX_BUSY ? JPEG_CONTENTION : JPEG_INTERRUPTED;
             goto interrupted;
         }
         helpers_io = io;
@@ -1528,7 +1628,10 @@ static Xm6Result stage_arm(JpegLut *test, unsigned image, const JpegInput *in, J
      * the same stock task. Give other Core 1 work a scheduling turn. */
     unsigned core = jpeg_smp_core();
     if (image != HD && core == 1u) {
-        if (TASK_DELAY(1u)) goto interrupted;
+        if (TASK_DELAY(1u)) {
+            stats->flags |= JPEG_INTERRUPTED;
+            goto interrupted;
+        }
         core = jpeg_smp_core();
     }
     helpers = wanted ? jpeg_smp_available(core) : 0;
@@ -1541,11 +1644,14 @@ static Xm6Result stage_arm(JpegLut *test, unsigned image, const JpegInput *in, J
         helpers = wanted ? jpeg_smp_available(core) : 0;
         if (helpers > wanted) helpers = wanted;
     }
-    if (grade_abort(frame)) goto interrupted;
+    if (grade_abort(frame)) {
+        stats->flags |= JPEG_INTERRUPTED;
+        goto interrupted;
+    }
     offload = core == 1u && wanted && helpers == wanted;
-    /* If the hook has to grade, leave margin for a bounded cache band or
-     * row between clock checks, including after a scheduling migration. */
-    frame->slice.interval = frequency() / ARM_FALLBACK_HZ;
+    /* Leave margin below 4 ms for a cache band or row already in progress,
+     * including after a scheduling migration. */
+    frame->slice.interval = frequency() * ARM_FALLBACK_SLICE_US / US_PER_SECOND;
     frame->slice.delay = ARM_FALLBACK_DELAY;
 #else
     frame->slice = capture_slice(counter(), deadline);
@@ -1559,6 +1665,7 @@ static Xm6Result stage_arm(JpegLut *test, unsigned image, const JpegInput *in, J
     jpeg_heartbeat(heartbeat, FX_Z8_STAGE_JPEG_SMP_JOIN, frame->capture, helpers);
     joined = jpeg_smp_join(grade_join_abort, frame);
     if (helpers_io && joined != FX_TIMEOUT) fx_z8_lut_helpers_drop(helpers_io, FX_Z8_LUT_HELPER_JPEG);
+    if (dispatched && joined == FX_INTERRUPTED) stats->flags |= JPEG_INTERRUPTED;
 #else
     grade_worker(frame, 0, 0);
 #endif
@@ -1606,7 +1713,10 @@ static Xm6Result stage_xm6(JpegLut *test, unsigned image, uint64_t deadline, uns
 #endif
     if (in->crop_x || pitch != in->uv_stride || pitch != ((w + 63u) & ~63u) ||
         !plane || plane > SNAPSHOT_PLANE || offset > XM6_STAGE_BYTES ||
-        2u * plane > XM6_STAGE_BYTES - offset) return XM6_SKIPPED;
+        2u * plane > XM6_STAGE_BYTES - offset) {
+        test->reason = LAYOUT;
+        return XM6_SKIPPED;
+    }
     JpegInput *out = &test->images[image];
     *out = (JpegInput){.layout=1, .y_stride=pitch, .uv_stride=pitch, .width=w, .height=h,
         .crop_width=w, .crop_height=h, .y=test->staging+offset, .uv=test->staging+offset+plane};
@@ -1624,7 +1734,13 @@ static Xm6Result stage_xm6(JpegLut *test, unsigned image, uint64_t deadline, uns
         FxResult result = snapshot_plane(i ? copy.uv : copy.y, planes[i]+in->crop_y*pitch, plane, pitch, &slice, heartbeat);
         test->copy_yields[image] = slice.yields;
         if (result != FX_OK) {
-            if (result == FX_TIMEOUT) test->reason = TIMING;
+            if (result == FX_TIMEOUT) {
+#ifdef FX_Z8_LUT_SHARED_OUTPUT
+                if (slice.interrupted) fx_z8_jpeg_phase_telemetry.view[image].flags |= JPEG_INTERRUPTED;
+                else
+#endif
+                    test->reason = TIMING;
+            }
             return XM6_SKIPPED;
         }
     }
@@ -1636,7 +1752,10 @@ static Xm6Result stage_xm6(JpegLut *test, unsigned image, uint64_t deadline, uns
         uint8_t check[3];
         average_patch(in, x, row, check);
         average_patch(&copy, x, row, test->samples[image][i][0]);
-        if (memcmp(check,test->samples[image][i][0],3)) return XM6_SKIPPED;
+        if (memcmp(check,test->samples[image][i][0],3)) {
+            test->reason = PAIRING;
+            return XM6_SKIPPED;
+        }
         if (test->cube) reference_patch(test->cube, &copy, x, row, test->reference[image][i]);
     }
     if (counter() >= deadline) { test->reason = TIMING; return XM6_SKIPPED; }
@@ -1646,9 +1765,16 @@ static Xm6Result stage_xm6(JpegLut *test, unsigned image, uint64_t deadline, uns
 #endif
     atomic_store_explicit(&test->job_phase, JOB_READY, memory_order_release);
     while (atomic_load_explicit(&test->job_phase, memory_order_acquire) != JOB_RETURNED) {
-        if (counter() >= deadline || TASK_DELAY(1)) {
+        int interrupted = 0;
+#ifdef FX_Z8_LUT_SHARED_OUTPUT
+        interrupted = !capture_admitted(test);
+#endif
+        if (interrupted || counter() >= deadline || (interrupted = TASK_DELAY(1))) {
             uint32_t ready = JOB_READY;
             test->reason = TIMING;
+#ifdef FX_Z8_LUT_SHARED_OUTPUT
+            if (interrupted) fx_z8_jpeg_phase_telemetry.view[image].flags |= JPEG_INTERRUPTED;
+#endif
             if (atomic_compare_exchange_strong(&test->job_phase, &ready, JOB_EMPTY)) return XM6_SKIPPED;
             if (ready != JOB_RETURNED) return XM6_UNCERTAIN;
             break;
@@ -1802,6 +1928,21 @@ static uint32_t burst_current(const JpegLut *test, uint64_t selection) {
            burst_selection(test) == selection && io_current(test) && release_allowed() ? phase : IDLE;
 }
 
+__attribute__((noinline, minsize))
+static uint32_t burst_blocked(const JpegLut *test, uint64_t selection) {
+    uint32_t phase = atomic_load_explicit(&test->phase, memory_order_acquire);
+    if (!(uint32_t)selection || phase == IDLE || phase == SKIPPED) return 0;
+    const FxZ8LutIoGate *io = atomic_load_explicit(&test->io, memory_order_relaxed);
+    if (!io || !io_current(test) || burst_selection(test) != selection || test->cancel_requested ||
+        !atomic_load_explicit(&online, memory_order_acquire)) return JPEG_INTERRUPTED;
+    if (!release_allowed()) return JPEG_RELEASE_GATE;
+    if (atomic_load_explicit(&test->park_state, memory_order_relaxed)) return JPEG_REARM;
+    if (phase == RETAINED) return test->reason == SMP_STUCK ? JPEG_CONTENTION : JPEG_PROCESSING;
+    if (!test->output_enabled || permitted(test, 0)) return JPEG_NOT_READY;
+    if (fx_z8_lut_frame_count(io) == FX_Z8_LUT_IO_FRAME / FX_Z8_LUT_IO_FRAME_ONE) return JPEG_QUEUE_FULL;
+    return JPEG_INTERRUPTED;
+}
+
 static void burst_release(BurstExposure *slot, int keep) {
     uint32_t owned = BURST_OWNED;
     if (keep && atomic_compare_exchange_strong_explicit(&slot->turn, &owned, 0,
@@ -1825,6 +1966,7 @@ static int burst_stale(const BurstExposure *slot, uint64_t selection, uint64_t n
 }
 
 static void burst_reap(JpegLut *test) {
+    if (!JPEG_CAPTURE_ENABLED) return;
     if (atomic_exchange_explicit(&burst_lock, 1, memory_order_acquire)) return;
     uint64_t selection = burst_selection(test), now = counter();
     if (!burst_current(test, selection)) selection = 0;
@@ -1836,34 +1978,34 @@ static void burst_reap(JpegLut *test) {
     atomic_store_explicit(&burst_lock, 0, memory_order_release);
 }
 
-/* Slot scans run under the metadata lock. The wait ticket uses low counter
- * bits (22 s wrap at 24 MHz, versus a 1.2 s maximum wait). A ready preview
- * ranks ahead of every pending MAIN, then each class runs in entry order. */
-static int burst_ahead(uint32_t other, uint32_t ticket) {
-    if ((other ^ ticket) & BURST_PREVIEW) return (other & BURST_PREVIEW) != 0;
-    return (int32_t)((other - ticket) << 3) < 0;
-}
-
 static BurstExposure *burst_find(uint64_t selection, uintptr_t capture, uint32_t number,
                                  unsigned image, uint64_t now, uint32_t *failure) {
     BurstExposure *empty = NULL;
+    int expired = 0;
     for (unsigned i = 0; i < BURST_SLOTS; ++i) {
         BurstExposure *slot = &burst_exposure[i];
         uint32_t turn = atomic_load_explicit(&slot->turn, memory_order_acquire);
         if (slot->owner && !turn && burst_stale(slot, selection, now)) {
             burst_release(slot, 0);
+            if (slot->owner == capture && slot->number == number && slot->selection == selection)
+                expired = 1;
             turn = BURST_FREE;
         }
         if (!slot->owner || turn == BURST_FREE) {
             if (!empty) empty = slot;
         } else if (slot->owner == capture && slot->number == number && slot->selection == selection) {
-            if (image == MAIN) return NULL;
-            if (!turn && image == slot->next_image) return slot;
-            burst_abandon(slot, image);
+            if (image != MAIN) {
+                if (!turn && image == slot->next_image) return slot;
+                burst_abandon(slot, image);
+            }
+            *failure = JPEG_PAIRING;
             return NULL;
         }
     }
-    if (image != MAIN) return NULL;
+    if (image != MAIN) {
+        *failure = expired ? JPEG_TIMEOUT : JPEG_PAIRING;
+        return NULL;
+    }
     if (empty) return empty;
     *failure = JPEG_QUEUE_FULL;
     return NULL;
@@ -1874,23 +2016,30 @@ static BurstExposure *burst_admit(JpegLut *test, uint64_t selection, uintptr_t c
                                   uint32_t number, unsigned image, uint64_t entered,
                                   unsigned heartbeat, uint32_t *failure) {
     BurstExposure *slot = NULL;
-    uint32_t ticket = ((uint32_t)entered & BURST_ORDER_MASK) | BURST_WAITING;
+    uint64_t wait_end = entered + FX_Z8_TICKS_PER_MS * BURST_WAIT_MS;
+    uint32_t ticket = BURST_WAITING;
     if (image != MAIN) ticket |= BURST_PREVIEW;
     int queued = 0, owner = 0;
+    *failure = JPEG_INTERRUPTED;
     do {
+        uint32_t phase = burst_current(test, selection);
+        if (!phase || (image == MAIN && !permitted(test, 1))) {
+            *failure = burst_blocked(test, selection);
+            break;
+        }
         uint64_t now = counter();
-        if (now - entered > FX_Z8_TICKS_PER_MS * BURST_WAIT_MS || (queued && now >= slot->deadline)) {
+        if (now >= wait_end || (queued && now >= slot->deadline)) {
             *failure = JPEG_TIMEOUT;
             break;
         }
-        uint32_t phase = burst_current(test, selection);
-        if (!phase || (image == MAIN && !permitted(test, 1))) {
-            *failure = JPEG_INTERRUPTED;
-            break;
-        }
+        if (queued) jpeg_heartbeat_progress(heartbeat);
         if (atomic_exchange_explicit(&burst_lock, 1, memory_order_acquire)) continue;
         if (!queued) slot = burst_find(selection, capture, number, image, now, failure);
-        if (!slot || (queued && atomic_load_explicit(&slot->turn, memory_order_acquire) != ticket)) goto unlock;
+        if (!slot) goto unlock;
+        if (queued && atomic_load_explicit(&slot->turn, memory_order_acquire) != ticket) {
+            *failure = JPEG_PAIRING;
+            goto unlock;
+        }
 
         uint32_t depth = 0;
         int first = 1;
@@ -1900,7 +2049,13 @@ static BurstExposure *burst_admit(JpegLut *test, uint64_t selection, uintptr_t c
             uint32_t turn = atomic_load_explicit(&other->turn, memory_order_acquire);
             if ((turn & (BURST_WAITING | BURST_ABANDONED)) != BURST_WAITING) continue;
             ++depth;
-            if (burst_ahead(turn, ticket)) first = 0;
+            /* A suspended waiter owns its slot until it wakes, but it
+             * cannot hold up younger views past either deadline. */
+            if (now >= other->deadline || now >= other->wait_end) continue;
+            /* Ready paired previews go first. Each class stays FIFO. */
+            if ((turn ^ ticket) & BURST_PREVIEW) {
+                if (turn & BURST_PREVIEW) first = 0;
+            } else if (other->wait_end < wait_end) first = 0;
         }
         owner = first && phase == ARMED && atomic_compare_exchange_strong(&test->phase, &phase, RUNNING);
         if (!queued && !owner && depth >= BURST_SLOTS - 1u) {
@@ -1909,8 +2064,8 @@ static BurstExposure *burst_admit(JpegLut *test, uint64_t selection, uintptr_t c
             goto unlock;
         }
         if (!queued && image == MAIN) {
-            /* Four exposures bound depth to three, below the 3.5 s cap. */
             uint32_t budget = BURST_BASE_MS + BURST_DEPTH_MS * (depth + (phase == RUNNING));
+            if (budget > BURST_MAX_MS) budget = BURST_MAX_MS;
             slot->deadline = entered + FX_Z8_TICKS_PER_MS * budget;
             slot->selection = selection;
             slot->owner = capture;
@@ -1920,6 +2075,7 @@ static BurstExposure *burst_admit(JpegLut *test, uint64_t selection, uintptr_t c
             atomic_store_explicit(&BURST_METRICS.deadline_ms, budget, memory_order_relaxed);
             atomic_fetch_add_explicit(&BURST_METRICS.active_exposures, 1, memory_order_relaxed);
         }
+        if (!owner && !queued) slot->wait_end = wait_end;
         atomic_store_explicit(&slot->turn, owner ? BURST_OWNED : ticket, memory_order_release);
         atomic_store_explicit(&burst_lock, 0, memory_order_release);
         if (owner) break;
@@ -1958,6 +2114,8 @@ static uint32_t encode_image(uint32_t lane, const uint8_t *request, uintptr_t ca
     if (!burst_current(test, selection) ||
         (image == MAIN && !permitted(test, 1)) ||
         !io || !fx_z8_lut_frame_take(io, (uint32_t)(selection >> 32))) {
+        uint32_t failure = burst_blocked(test, selection);
+        if (failure) jpeg_count_skip(failure);
         if (io && (__atomic_load_n(&io->state, __ATOMIC_ACQUIRE) & FX_Z8_LUT_IO_EARLY_OFF))
             jpeg_flight(FX_Z8_FLIGHT_JPEG_FALLBACK, 0, JPEG_INTERRUPTED, image, 0);
         return encode_stock(lane, request, heartbeat, 0, image);
@@ -1972,6 +2130,7 @@ static uint32_t encode_image(uint32_t lane, const uint8_t *request, uintptr_t ca
             test->reason = LAYOUT;
             atomic_store_explicit(&test->phase, ARMED, memory_order_release);
         }
+        failure = JPEG_LAYOUT;
         goto fallback;
     }
     number = native_u32((const uint8_t *)metadata + 0x2508);
@@ -1995,12 +2154,13 @@ static uint32_t encode_image(uint32_t lane, const uint8_t *request, uintptr_t ca
     int keep = 0, submitted = 0;
     uint64_t start = counter();
     if (!burst_current(test, selection)) {
-        flags = JPEG_INTERRUPTED;
+        flags = burst_blocked(test, selection);
     } else if (start >= slot->deadline) {
         test->reason = TIMING;
         flags = JPEG_TIMEOUT;
     } else if (!current_xm6_input(test, image, capture, request)) {
         test->reason = image == MAIN ? LAYOUT : PAIRING;
+        flags = test->layout_check == 2u || test->layout_check == 3u ? JPEG_PAIRING : JPEG_LAYOUT;
     } else {
         jpeg_flight(FX_Z8_FLIGHT_JPEG_GRADE_START, 0, number, image, test->source[image].crop_height);
         Xm6Result staged = stage_xm6(test, image, slot->deadline, heartbeat);
@@ -2012,8 +2172,9 @@ static uint32_t encode_image(uint32_t lane, const uint8_t *request, uintptr_t ca
             next_phase = RETAINED;
         }
         if (!burst_current(test, selection)) {
-            flags = JPEG_INTERRUPTED;
-        } else if (counter() >= slot->deadline || test->reason == TIMING) {
+            flags = burst_blocked(test, selection);
+        } else if (counter() >= slot->deadline || test->reason == SMP_STUCK ||
+                   (test->reason == TIMING && !(stats->flags & JPEG_INTERRUPTED))) {
             if (test->reason != SMP_STUCK) test->reason = TIMING;
             flags = JPEG_TIMEOUT;
         } else if (staged == XM6_COMPLETE) {
@@ -2043,15 +2204,20 @@ static uint32_t encode_image(uint32_t lane, const uint8_t *request, uintptr_t ca
             }
             stats->hook_exit = counter();
             goto unlock;
-        } else if (stats->flags & JPEG_CONTENTION) {
-            flags = JPEG_CONTENTION;
-        } else if (!test->reason) {
-            test->reason = test->use_xm6 == ARM_3D_FILE ? CUBE_ERROR : DSP_ERROR;
+        } else {
+            flags = stats->flags & (JPEG_CONTENTION | JPEG_INTERRUPTED);
+            if (!flags) {
+                flags = test->reason == LAYOUT ? JPEG_LAYOUT :
+                        test->reason == PAIRING ? JPEG_PAIRING : JPEG_PROCESSING;
+                if (!test->reason) test->reason = test->use_xm6 == ARM_3D_FILE ? CUBE_ERROR : DSP_ERROR;
+            }
         }
     }
     /* Record only while owning this view's telemetry. Release scratch and
      * the frame lease before entering the original stock path. */
-    stats->flags |= JPEG_FALLBACK | flags;
+    uint32_t phase_flags = flags & (JPEG_TIMEOUT | JPEG_INTERRUPTED | JPEG_CONTENTION);
+    if (flags & (JPEG_RELEASE_GATE | JPEG_REARM | JPEG_NOT_READY)) phase_flags |= JPEG_INTERRUPTED;
+    stats->flags = (stats->flags & ~(uint32_t)(JPEG_CONTENTION | JPEG_INTERRUPTED)) | JPEG_FALLBACK | phase_flags;
     failure = flags;
     stats->hook_exit = counter();
 unlock:
@@ -2063,6 +2229,7 @@ unlock:
     return encoded;
 
 fallback:
+    jpeg_count_skip(failure ? failure : JPEG_INTERRUPTED);
     atomic_fetch_add_explicit(&BURST_METRICS.fallbacks, 1, memory_order_relaxed);
     uint16_t flight_flags = 0;
     if (failure == JPEG_CONTENTION) {
@@ -2197,6 +2364,7 @@ submitted:;
  * stock caller keeps its capture context in x19 or x21 at each call site. */
 __attribute__((used, noinline))
 uint32_t fx_z8_jpeg_lut_encode(uint32_t lane, const uint8_t *request, uintptr_t capture, unsigned image) {
+    if (!JPEG_CAPTURE_ENABLED) return JPEG(lane, request);
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
     if (lane > 1u || image >= IMAGE_COUNT) return JPEG(lane, request);
     uint32_t mask = 1u << lane;
@@ -2274,13 +2442,14 @@ static uint32_t link(uint32_t operation) {
         case Z8_LUT_CAPTURE:
             /* Only published XM6 work gates the linked live-view provider.
              * An uncertain DSP completion keeps the job visible for safety. */
-            return atomic_load_explicit(&test->job_phase, memory_order_acquire) != JOB_EMPTY;
+            return JPEG_CAPTURE_ENABLED && atomic_load_explicit(&test->job_phase, memory_order_acquire) != JOB_EMPTY;
 #ifndef FX_Z8_LUT_SHARED_OUTPUT
         case Z8_LUT_START: return arm(test, XM6_FILE, 1);
 #endif
         case Z8_LUT_STOP: {
             FxResult result = disarm(test);
-            if (result == FX_BUSY || (result == FX_CLOSE && (test->reason == TIMING || test->reason == SMP_STUCK))) {
+            if (JPEG_CAPTURE_ENABLED &&
+                (result == FX_BUSY || (result == FX_CLOSE && (test->reason == TIMING || test->reason == SMP_STUCK)))) {
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
                 /* Return an unpublished DSP/ARM job without submitting it. */
                 fx_z8_jpeg_lut_snapshot_work();
@@ -2364,6 +2533,7 @@ static FxResult preparation_error(uint32_t reason) {
         case MEMORY: return FX_BUDGET;
         case CLOSE: return FX_CLOSE;
         case FILE_MISSING: return FX_EMPTY;
+        case MEDIA_UNAVAILABLE: return FX_STALE;
         case TIMING: case SMP_STUCK: return FX_TIMEOUT;
         default: return FX_IO;
     }
@@ -2394,13 +2564,30 @@ static FxResult prepare_held(const char *path, const FxZ8LutHeldPath *q) {
     if (!q->io || ((uintptr_t)q->io & 7u) || !q->io_epoch ||
         (q->drive != 'A' && q->drive != 'B') || !fx_z8_lut_output_valid(&q->output)) return FX_ARGUMENT;
     if (!fx_z8_lut_output_closed(&q->output) || fx_z8_lut_io_epoch(q->io) != q->io_epoch) return FX_STALE;
-    return arm_named(&probe, XM6_FILE, 1, path, 1, 1, q);
+    return arm_named(&probe, XM6_FILE, 1, path, 1, JPEG_CAPTURE_ENABLED, q);
 }
 #endif
 
 static uint32_t link_eager(uint32_t operation, void *data) {
 #ifdef FX_Z8_LUT_SHARED_OUTPUT
+#ifdef FX_Z8_LUT_PREVIEW_ONLY
+    if (operation == Z8_LUT_CAPABILITIES) return FX_Z8_LUT_CAP_PATH | FX_Z8_LUT_CAP_SOURCE_SHA256;
+    if (operation == Z8_LUT_SOURCE_SHA256) {
+        if (!data) return FX_ARGUMENT;
+        uint32_t phase = ARMED;
+        if (!atomic_compare_exchange_strong(&probe.phase, &phase, RUNNING)) return FX_BUSY;
+        FxResult result = FX_STALE;
+        if (!probe.cancel_requested && io_current(&probe) && probe.prepared) {
+            const LutReadPaths *paths = lut_paths(&probe);
+            memcpy(data, paths->cached_digests[probe.prepared - lut_cache], sizeof(paths->source_digest));
+            result = FX_OK;
+        }
+        atomic_store_explicit(&probe.phase, ARMED, memory_order_release);
+        return result;
+    }
+#else
     if (operation == Z8_LUT_CAPABILITIES) return FX_Z8_LUT_CAP_PATH;
+#endif
     if (operation == Z8_LUT_PREPARE_PATH) {
         const FxZ8LutHeldPath *q = data;
         return q && fx_z8_lut_path(q->path) ? prepare_held(q->path, q) : FX_ARGUMENT;

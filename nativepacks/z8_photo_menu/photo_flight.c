@@ -24,7 +24,6 @@ FxZ8Heartbeat photo_heartbeat_slots[FX_Z8_HB_COUNT] __attribute__((section(".fli
 PhotoWatchdogStatus photo_watchdog_status __attribute__((section(".flight.watchdog")));
 
 _Atomic uint64_t crash_flush_request;
-static _Atomic uint64_t fallback_ready[2];
 static _Atomic uint32_t flight_activity;
 static FxZ8Heartbeat stalled[FX_Z8_HB_COUNT];
 static uint32_t stalled_ms[FX_Z8_HB_COUNT];
@@ -70,6 +69,8 @@ void photo_flight_reset_activity(void) {
 }
 
 void photo_flight_log(uint16_t event, uint16_t core_flags, uint32_t a, uint32_t b, uint32_t c) {
+    if (event == FX_Z8_FLIGHT_JPEG_MAIN_ENTER || event == FX_Z8_FLIGHT_JPEG_ENCODE_DONE ||
+        event == FX_Z8_FLIGHT_JPEG_FALLBACK) photo_card_activity();
     uint64_t ticks = counter();
     uint64_t seq = atomic_fetch_add_explicit(&photo_flight_head, 1, memory_order_relaxed) + 1u;
     FlightRecord *slot = &photo_flight_ring[(seq - 1u) % PHOTO_FLIGHT_COUNT];
@@ -90,19 +91,7 @@ void photo_flight_log(uint16_t event, uint16_t core_flags, uint32_t a, uint32_t 
             !atomic_load_explicit(&flight_activity, memory_order_relaxed))
             atomic_store_explicit(&flight_activity, 1, memory_order_release);
     }
-    if (event == FX_Z8_FLIGHT_JPEG_FALLBACK) {
-        /* Resource saturation and a deadline have independent log budgets.
-         * Routine contention is recorded in RAM without issuing card I/O. */
-        if (core_flags & (FX_Z8_FLIGHT_DEADLINE | FX_Z8_FLIGHT_BURST_FALLBACK)) {
-            unsigned deadline = (core_flags & FX_Z8_FLIGHT_DEADLINE) != 0;
-            _Atomic uint64_t *ready = &fallback_ready[deadline];
-            uint64_t earliest = atomic_load_explicit(ready, memory_order_relaxed);
-            if (ticks >= earliest &&
-                atomic_compare_exchange_strong_explicit(ready, &earliest, ticks + 10000u * FX_Z8_TICKS_PER_MS,
-                                                        memory_order_relaxed, memory_order_relaxed))
-                photo_crash_request(deadline ? PHOTO_CRASH_DEADLINE : PHOTO_CRASH_BURST);
-        }
-    }
+    /* Routine JPEG fallbacks stay in this ring and producer skip telemetry. */
 }
 
 static int sample(uint64_t seq, FlightSample *out) {
@@ -132,7 +121,7 @@ static void freeze_ring(uint32_t reason) {
 static const char *const event_names[] = {
     "UNKNOWN",
     "JMAIN", "JQUEUE", "JGRADE_IN", "JGRADE_OUT", "JENC_IN", "JENC_OUT", "JFALLBACK", "JYIELD",
-    "ROUTE", "CAP_ABORT", "POWER_OFF", "PACK_FAULT", "PACK_STOP", "STALL", "SMP_QUAR"
+    "ROUTE", "CAP_ABORT", "POWER_OFF", "PACK_FAULT", "PACK_STOP", "STALL", "SMP_QUAR", "CARD_IO", "STOP_DRAIN"
 };
 
 static int heartbeat_sample(unsigned slot, FxZ8Heartbeat *out) {
@@ -272,6 +261,10 @@ uint32_t photo_flight_format(char *buffer, uint32_t reason, uint32_t pending, ui
         number(&text, (uint32_t)(row->ticks / FX_Z8_TICKS_PER_MS), 16, 8);
         number(&text, (row->event_core >> 16) & 15u, 16, 1);
         append(&text, event_names[event]);
+        if (event == FX_Z8_FLIGHT_CARD_FAILURE) {
+            append(&text, ".");
+            number(&text, row->event_core >> 24, 16, 2);
+        }
         append(&text, " ");
         number(&text, row->a, 36, 0);
         append(&text, " ");

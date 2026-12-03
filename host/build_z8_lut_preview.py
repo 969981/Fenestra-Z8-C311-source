@@ -40,26 +40,6 @@ def branch_link(site, target):
     return (int.from_bytes(_word_branch(site, target), 'little') | 0x80000000).to_bytes(4, 'little')
 
 
-# Generate the runtime checks from the two hash-pinned, user-supplied MAIN images.
-REAR_BINDINGS = (
-    0x40CD7AD8, 0x402B6D88, 0x40CD9640, 0x40D60E94, 0x40E9A570,
-    0x40D2C698, 0x40D2C660, 0x41186780, 0x41186810, 0x4104D2DC,
-    0x4104D600, 0x40393F6C, 0x40393F28, 0x4101553C,
-)
-
-
-def write_rear_bindings(stock, foundation, output):
-    rows = ['static const struct { uintptr_t address; uint8_t prefix[32]; } layer0_bindings[] = {']
-    for address in REAR_BINDINGS:
-        start = address - BASE
-        prefix = stock[start:start + 32]
-        if len(prefix) != 32 or prefix != foundation[start:start + 32]:
-            raise ValueError(f'rear binding differs at {address:#x}')
-        values = ', '.join(f'0x{byte:02x}' for byte in prefix)
-        rows.append(f'    {{0x{address:08x}u, {{{values}}}}},')
-    (output / 'layer0_stock_prefixes.h').write_text('\n'.join([*rows, '};', '']), encoding='ascii')
-
-
 def build(stock_path, foundation_path, output, llvm):
     stock, foundation = stock_path.read_bytes(), foundation_path.read_bytes()
     verify_arena(stock)
@@ -70,7 +50,6 @@ def build(stock_path, foundation_path, output, llvm):
         raise ValueError('new output under build/ required')
     output.mkdir(parents=True)
     write_foundation_bindings(foundation, output, shared_output=True)
-    write_rear_bindings(stock, foundation, output)
 
     def run(tool, *args):
         path = llvm / tool

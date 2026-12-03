@@ -2,6 +2,9 @@
 #include "photo_menu.h"
 #include "fenestra_memory.h"
 #include <stdatomic.h>
+#if defined(FX_Z8_POST_LUT_TAP)
+#include "post_lut_worker.h"
+#endif
 
 #define FN(address, type) ((type)(uintptr_t)(address))
 #define CURRENT_PAGE FN(0x403dbdb4, void *(*)(void))
@@ -36,7 +39,7 @@ enum { TIMER_SLOT = 0x1a, TITLE_STATUS = 0x1405, VALUE_CHILD = 0x4ba7 };
 /* Both stock text setters rewrite their font preset. Use separate font
  * records for ASCII filenames and wide localized rows, including the header. */
 enum { TEXT_BASE = 0xfc, FONT_FILE = 0x207, FONT_VALUE = 0x208, FONT_WIDE = 0x21f };
-enum { ROW_PREVIOUS = 21, ROW_NEXT = 22, LUT_ROWS = 23, STATUS_SLOT = 23 };
+enum { STATUS_SLOT = PHOTO_LUT_ROWS };
 static const uintptr_t descriptors[] = {0, 0x40b6e200, 0x40b6e260};
 enum { BURST = 1, LUT = 2 };
 enum { UI_LEFT = 0x285, UI_TOUCH_BACK = 0x2a0, UI_STAY = 0x68c };
@@ -63,11 +66,12 @@ static struct {
     uint16_t root_row, root_scroll;
     int16_t root_view[4];
     int last_rates[2];
-    uint8_t saved_disabled[LUT_ROWS];
+    uint8_t saved_disabled[PHOTO_LUT_ROWS];
     uint8_t saved_fonts[2][16];
     TextLease saved_text[STATUS_SLOT + 1];
     PhotoPage page_view;
     PhotoStatus last_status;
+    uint32_t last_queue, last_overflow, last_preview;
 } ui;
 static _Atomic uint32_t ui_leased;
 
@@ -91,6 +95,9 @@ _Static_assert(sizeof(labels) / sizeof(labels[0]) == PHOTO_TEXT_END - PHOTO_FIRS
 
 static const Labels back_label = LABEL("Back", "返回上一级");
 static const Labels flat_label = LABEL("Root LUTs", "根目录 LUT");
+static const Labels preview_labels[] = {
+    LABEL("LUT Preview   OFF", "LUT 预览   关闭"), LABEL("LUT Preview   ON", "LUT 预览   开启")
+};
 static const struct { const char *category; Labels label; } categories[] = {
     {"01-Fuji-Film", LABEL("01 Fuji Film", "FUJI 色调")},
     {"02-Kodak-Negative", LABEL("02 Kodak Negative", "Kodak 负片")},
@@ -145,8 +152,8 @@ static void widgets_lease(int save) {
     }
     if (ui.type == LUT) {
         void *flags = (void *)(uintptr_t)(UINT64_C(0xa032aa850) + PHOTO_LUT_ROW - 0x2921u);
-        if (save) memcpy(ui.saved_disabled, flags, LUT_ROWS);
-        else memcpy(flags, ui.saved_disabled, LUT_ROWS);
+        if (save) memcpy(ui.saved_disabled, flags, PHOTO_LUT_ROWS);
+        else memcpy(flags, ui.saved_disabled, PHOTO_LUT_ROWS);
     }
 }
 
@@ -197,23 +204,25 @@ static void bind_wide(void *node, uint32_t index, uint32_t language, const uint1
     DIRTY(node, 1);
 }
 
-static void bind_status(void *node, uint32_t language, const PhotoStatus *s) {
+static void bind_status(void *node, uint32_t language, const PhotoStatus *s, uint32_t queue, uint32_t overflow) {
     if (!node) return;
     static const Labels statuses[] = {
         LABEL("No LUT", "无LUT"), LABEL("Loading", "等待载入"), LABEL("Reading", "正在读取"),
         LABEL("Preparing", "正在处理"), LABEL("Ready", "已载入"), LABEL("LUT file missing", "找不到 LUT 文件"),
         LABEL("LUT load failed", "LUT 载入失败"), LABEL("Ready / save failed", "已载入，保存失败"),
         LABEL("No LUT / save failed", "无LUT，保存失败"), LABEL("LUT worker failed", "LUT 启动失败"),
-        LABEL("LUT settings invalid", "LUT 设置读取失败"), LABEL("No LUT / closing preview", "无LUT，正在关闭预览")
+        LABEL("LUT settings invalid", "LUT 设置无效"), LABEL("No LUT / closing preview", "无LUT，正在关闭预览"),
+        LABEL("Directory read failed", "目录读取失败"), LABEL("Card unavailable", "存储卡不可用"),
+        LABEL("Card close uncertain", "存储卡关闭未确认"), LABEL("LUT settings read failed", "LUT 设置读取失败"),
+        LABEL("LUT preview unavailable", "LUT 预览不可用")
     };
     static const Labels invalid = LABEL("Invalid LUT file", "LUT 文件无效");
     static const Labels resources = LABEL("Insufficient memory", "内存不足");
-    static const Labels close_error = LABEL("Card close failed", "存储卡关闭失败");
     const Labels *label = &statuses[s->phase < sizeof(statuses) / sizeof(statuses[0]) ? s->phase : PHOTO_LOAD_ERROR];
-    if (s->phase == PHOTO_LOAD_ERROR) {
+    if (s->reason == FX_CLOSE) label = &statuses[PHOTO_CLOSE_UNCERTAIN];
+    else if (s->phase == PHOTO_LOAD_ERROR) {
         if (s->reason == FX_ARGUMENT || s->reason == FX_INTEGRITY) label = &invalid;
         else if (s->reason == FX_BUDGET) label = &resources;
-        else if (s->reason == FX_CLOSE) label = &close_error;
     }
     const uint16_t *text = local_label(label, language);
     uint16_t display[25];
@@ -227,6 +236,14 @@ static void bind_status(void *node, uint32_t language, const PhotoStatus *s) {
         display[n++] = (uint16_t)('0' + percent % 10u);
         display[n++] = '%';
     }
+    if (queue && n + 5u + (overflow != 0) < sizeof(display) / sizeof(display[0])) {
+        static const Labels queued = LABEL(" Q:", " 待:");
+        const uint16_t *suffix = local_label(&queued, language);
+        while (*suffix) display[n++] = *suffix++;
+        if (queue >= 10) display[n++] = (uint16_t)('0' + queue / 10u);
+        display[n++] = (uint16_t)('0' + queue % 10u);
+    }
+    if (overflow && n + 1u < sizeof(display) / sizeof(display[0])) display[n++] = '!';
     display[n] = 0;
     DYNAMIC(node, 1);
     bind_wide(node, STATUS_SLOT, language, display);
@@ -351,10 +368,11 @@ int photo_burst_exit(void *page) {
 static void browser_layout(uint8_t *page, const PhotoPage *view) {
     uint32_t old = absolute_row(page);
     int restore = view->focus && view->focus == ui.root_focus;
-    if (old < LUT_ROWS) ROW_FOCUS(page, old, 0);
-    for (uint32_t i = 0; i < LUT_ROWS; ++i) {
+    if (old < PHOTO_LUT_ROWS) ROW_FOCUS(page, old, 0);
+    for (uint32_t i = 0; i < PHOTO_LUT_ROWS; ++i) {
         uint32_t item = PHOTO_LUT_ROW + i;
-        int show = i <= view->count || (i == ROW_PREVIOUS && view->previous) || (i == ROW_NEXT && view->next);
+        int show = i < PHOTO_FIRST_FILE_ROW + view->count ||
+                   (i == PHOTO_PREVIOUS_ROW && view->previous) || (i == PHOTO_NEXT_ROW && view->next);
         void *widget = FIND_WIDGET(item, page + 0x18);
         ROW_DISABLE(page, i, (uint32_t)!show);
         if (!widget) continue;
@@ -370,7 +388,7 @@ static void browser_layout(uint8_t *page, const PhotoPage *view) {
     store_halfword(page + 0x32, restore ? ui.root_row : 0);
     store_halfword(page + 0x58, restore ? ui.root_scroll : 0);
     LIST_LAYOUT(page);
-    for (uint32_t i = 0; i < LUT_ROWS; ++i) {
+    for (uint32_t i = 0; i < PHOTO_LUT_ROWS; ++i) {
         uint8_t *widget = FIND_WIDGET(PHOTO_LUT_ROW + i, page + 0x18);
         if (!widget) continue;
         int16_t bounds[4];
@@ -407,15 +425,16 @@ static const Labels *category_label(const char *name) {
 }
 
 static void browser_text(uint8_t *page, const PhotoPage *view, uint32_t language) {
-    for (uint32_t i = 0; i < LUT_ROWS; ++i) {
+    for (uint32_t i = 0; i < PHOTO_LUT_ROWS; ++i) {
         const Labels *label = NULL;
         const char *name = NULL;
         if (!i) label = view->level == PHOTO_FOLDER ? &back_label : &labels[7];
-        else if (i <= view->count) {
-            name = view->names[i - 1];
+        else if (i == PHOTO_PREVIEW_ROW) continue;
+        else if (i < PHOTO_FIRST_FILE_ROW + view->count) {
+            name = view->names[i - PHOTO_FIRST_FILE_ROW];
             if (view->level == PHOTO_ROOT) label = category_label(name);
-        } else if (i == ROW_PREVIOUS && view->previous) label = &labels[8];
-        else if (i == ROW_NEXT && view->next) label = &labels[9];
+        } else if (i == PHOTO_PREVIOUS_ROW && view->previous) label = &labels[8];
+        else if (i == PHOTO_NEXT_ROW && view->next) label = &labels[9];
         if (!label && !name) continue;
         void *node = FIND_WIDGET(PHOTO_LUT_ROW + i, page + 0x18);
         if (!node) continue;
@@ -449,10 +468,28 @@ int photo_lut_refresh(void *page_arg) {
         memcpy(font_record(FONT_WIDE), ui.saved_fonts[1], sizeof(ui.saved_fonts[1]));
     }
     if (changed || language_changed) browser_text(page, &ui.page_view, language);
+    uint32_t enabled = photo_preview_enabled();
+    if (changed || language_changed || enabled != ui.last_preview) {
+        void *node = FIND_WIDGET(PHOTO_LUT_ROW + PHOTO_PREVIEW_ROW, page + 0x18);
+        if (node) bind_wide(node, PHOTO_PREVIEW_ROW, language, local_label(&preview_labels[enabled], language));
+        ui.last_preview = enabled;
+        changed = 1;
+    }
     PhotoStatus now = photo_lut_status();
-    if (language_changed || memcmp(&now, &ui.last_status, sizeof(now))) {
-        bind_status(FIND_WIDGET(TITLE_STATUS, page + 0x18), language, &now);
+    uint32_t queue = 0, overflow = 0;
+#if defined(FX_Z8_POST_LUT_TAP)
+    uint32_t intake = photo_post_lut_depth();
+    queue = atomic_load_explicit(&photo_post_lut_worker_metrics.jobs_pending, memory_order_relaxed);
+    if (queue < intake) queue = intake;
+    if (queue > 99) queue = 99;
+    overflow = photo_post_lut_overflow() != 0;
+#endif
+    if (language_changed || queue != ui.last_queue || overflow != ui.last_overflow ||
+        memcmp(&now, &ui.last_status, sizeof(now))) {
+        bind_status(FIND_WIDGET(TITLE_STATUS, page + 0x18), language, &now, queue, overflow);
         ui.last_status = now;
+        ui.last_queue = queue;
+        ui.last_overflow = overflow;
         ui.language = language;
         changed = 1;
     }
@@ -522,7 +559,11 @@ int photo_lut_back_action(MenuAction *action) {
 
 int photo_lut_activate(void *action) {
     uint32_t row = event_row(action, LUT, PHOTO_LUT_ROW);
-    if (row >= LUT_ROWS) return 0;
+    if (row >= PHOTO_LUT_ROWS) return 0;
+    if (row == PHOTO_PREVIEW_ROW) {
+        photo_preview_toggle(ui.lease_epoch);
+        return 0;
+    }
     /* A folder can be left while its first snapshot is still scanning. Its
      * placeholder has only Back and never exposes stale file indices. */
     if (!row && ui.page_bound && ui.page_view.level == PHOTO_FOLDER && !ui.page_view.serial) {
@@ -535,8 +576,8 @@ int photo_lut_activate(void *action) {
     if (!row) {
         if (current.level == PHOTO_FOLDER) leave_folder();
         else (void)photo_lut_select("", ui.lease_epoch);
-    } else if (row <= current.count) {
-        const char *name = current.names[row - 1];
+    } else if (row < PHOTO_FIRST_FILE_ROW + current.count) {
+        const char *name = current.names[row - PHOTO_FIRST_FILE_ROW];
         if (current.level == PHOTO_ROOT) {
             ui.root_row = (uint16_t)load_halfword(ui.page + 0x32);
             ui.root_scroll = (uint16_t)load_halfword(ui.page + 0x58);
@@ -549,8 +590,8 @@ int photo_lut_activate(void *action) {
             photo_folder_path(current.category, name, path);
             (void)photo_lut_select(path, ui.lease_epoch);
         }
-    } else if (row == ROW_PREVIOUS && current.previous) photo_lut_request_page(-1);
-    else if (row == ROW_NEXT && current.next) photo_lut_request_page(1);
+    } else if (row == PHOTO_PREVIOUS_ROW && current.previous) photo_lut_request_page(-1);
+    else if (row == PHOTO_NEXT_ROW && current.next) photo_lut_request_page(1);
     /* Stock finishes dispatch before the refresh/timer binds a new snapshot. */
     return 0;
 }

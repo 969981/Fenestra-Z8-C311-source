@@ -127,3 +127,31 @@ photo_flight_entry:
 .global photo_heartbeat_abi
 photo_heartbeat_abi:
 .word 0x48425431
+
+#if defined(FX_Z8_POST_LUT_TAP)
+.org 0x350
+.global photo_post_lut_tap
+.type photo_post_lut_tap,%function
+photo_post_lut_tap:
+    sub sp, sp, #176
+    str x30, [sp, #160]
+    save_open_registers
+    mov x2, x19
+    bl photo_post_lut_notify
+    restore_open_registers
+    ldr x30, [sp, #160]
+    add sp, sp, #176
+    /* The hook site's BL already set the stock return address. Tail-branch
+     * with the original stack and arguments so the stock receiver returns
+     * directly to 0x406cd760, exactly as it did before the patch. */
+    b photo_post_lut_stock_notify
+.size photo_post_lut_tap, . - photo_post_lut_tap
+
+.org 0x400
+.global photo_post_lut_close_entry
+.type photo_post_lut_close_entry,%function
+photo_post_lut_close_entry:
+    b photo_post_lut_close
+.size photo_post_lut_close_entry, . - photo_post_lut_close_entry
+    movz wzr, #0x5041 /* marker at 0x40b60404, unreachable via the branch */
+#endif

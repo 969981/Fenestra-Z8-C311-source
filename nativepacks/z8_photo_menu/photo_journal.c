@@ -35,9 +35,10 @@ FxResult photo_choice_read(const uint8_t *data, size_t bytes, PhotoChoice *out) 
     int legacy = bytes == PHOTO_RECORD_V1_BYTES;
     if (!legacy && bytes != PHOTO_RECORD_BYTES) return FX_INTEGRITY;
     size_t capacity = legacy ? FX_Z8_LUT_NAME_BYTES : FX_Z8_LUT_PATH_BYTES;
-    if (memcmp(data, "FXPHOTO\0", 8) || read_le(data + 8, 2) != (legacy ? 1u : 2u) ||
+    uint64_t version = read_le(data + 8, 2);
+    if (memcmp(data, "FXPHOTO\0", 8) || (legacy ? version != 1u : (version != 2u && version != 3u)) ||
         read_le(data + 10, 2) != bytes || !read_le(data + 12, 8) ||
-        data[20] > 1 || data[21] >= capacity || read_le(data + 22, 2) ||
+        data[20] > 1 || data[21] >= capacity || data[23] || data[22] > (version == 3u) ||
         read_le(data + bytes - 8, 4) || read_le(data + bytes - 4, 4) != photo_crc32(data, bytes - 4))
         return FX_INTEGRITY;
     const char *path = (const char *)(data + 24);
@@ -47,22 +48,25 @@ FxResult photo_choice_read(const uint8_t *data, size_t bytes, PhotoChoice *out) 
         if ((i < path_bytes) != (path[i] != 0)) return FX_INTEGRITY;
     if (path_bytes && !(legacy ? fx_z8_lut_name(path) : fx_z8_lut_path(path))) return FX_INTEGRITY;
     out->generation = read_le(data + 12, 8);
+    out->preview_enabled = version == 3u ? data[22] : 1u;
     memset(out->path, 0, sizeof(out->path));
     memcpy(out->path, path, path_bytes);
     return FX_OK;
 }
 
 FxResult photo_choice_write(const PhotoChoice *choice, uint8_t data[PHOTO_RECORD_BYTES]) {
-    if (!choice->generation || (choice->path[0] && !fx_z8_lut_path(choice->path))) return FX_ARGUMENT;
+    if (!choice->generation || choice->preview_enabled > 1u ||
+        (choice->path[0] && !fx_z8_lut_path(choice->path))) return FX_ARGUMENT;
     size_t path_bytes = 0;
     while (choice->path[path_bytes]) ++path_bytes;
     memset(data, 0, PHOTO_RECORD_BYTES);
     memcpy(data, "FXPHOTO\0", 8);
-    data[8] = 2;
+    data[8] = 3;
     data[10] = PHOTO_RECORD_BYTES;
     write_le(data + 12, 8, choice->generation);
     data[20] = (uint8_t)(path_bytes != 0);
     data[21] = (uint8_t)path_bytes;
+    data[22] = (uint8_t)choice->preview_enabled;
     memcpy(data + 24, choice->path, path_bytes);
     write_le(data + PHOTO_RECORD_BYTES - 4, 4, photo_crc32(data, PHOTO_RECORD_BYTES - 4));
     return FX_OK;
@@ -104,13 +108,15 @@ static FxResult read_image(const PhotoFileIO *io, const char *name, SlotImage *o
 }
 
 static int same_choice(const PhotoChoice *a, const PhotoChoice *b) {
-    return a->generation == b->generation && !memcmp(a->path, b->path, sizeof(a->path));
+    return a->generation == b->generation && a->preview_enabled == b->preview_enabled &&
+           !memcmp(a->path, b->path, sizeof(a->path));
 }
 
 static FxResult inspect(const PhotoFileIO *io, char drive, PhotoJournal *out,
                         SlotImage images[2], int saving) {
     if (drive != 'A' && drive != 'B') return FX_ARGUMENT;
     memset(out, 0, sizeof(*out));
+    out->choice.preview_enabled = 1;
     PhotoChoice choices[2];
     int valid[2], corrupt = 0;
     for (unsigned i = 0; i < 2; ++i) {
@@ -174,14 +180,15 @@ static FxResult verify(const PhotoFileIO *io, const char *name, const SlotImage 
     return FX_OK;
 }
 
-FxResult photo_journal_save(const PhotoFileIO *io, char drive, const char *path) {
-    if (path[0] && !fx_z8_lut_path(path)) return FX_ARGUMENT;
+FxResult photo_journal_save(const PhotoFileIO *io, char drive, const char *path, uint32_t preview_enabled) {
+    if (preview_enabled > 1u || (path && path[0] && !fx_z8_lut_path(path))) return FX_ARGUMENT;
     PhotoJournal active;
     SlotImage before[2];
     FxResult initial = inspect(io, drive, &active, before, 1);
     if (initial != FX_OK && initial != FX_EMPTY) return initial;
     if (active.choice.generation == UINT64_MAX) return FX_BOUNDS;
-    PhotoChoice next = {.generation = active.choice.generation + 1};
+    PhotoChoice next = {.generation = active.choice.generation + 1, .preview_enabled = preview_enabled};
+    if (!path) path = active.choice.path;
     for (size_t i = 0; path[i]; ++i) next.path[i] = path[i];
     SlotImage written = {.bytes = PHOTO_RECORD_BYTES, .present = 1, .complete = 1};
     FxResult rc = photo_choice_write(&next, written.data);

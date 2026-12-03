@@ -15,7 +15,7 @@
 #define FX_Z8_REAR_LUT_WORKER "camera.z8.rear.lut.worker"
 #define FX_Z8_REAR_LUT_WORKER_VERSION 1u
 #define FX_Z8_REAR_LUT_IO "camera.z8.rear.lut.io"
-#define FX_Z8_REAR_LUT_IO_VERSION 1u
+#define FX_Z8_REAR_LUT_IO_VERSION 2u
 
 #define FX_Z8_LUT_DEFAULT "LOOK.CUBE"
 enum { FX_Z8_LUT_NAME_BYTES = 32, FX_Z8_LUT_PATH_BYTES = 64 };
@@ -27,9 +27,9 @@ enum { Z8_LUT_OFF, Z8_LUT_LOADING, Z8_LUT_READY, Z8_LUT_CAPTURING, Z8_LUT_ERROR 
 enum { Z8_LUT_PREPARE = 6, Z8_LUT_PROGRESS, Z8_LUT_FLIGHT_METRICS };
 /* CAPABILITIES returns a bitmask directly. PREPARE_PATH is available only
  * from the shared-output worker and always prepares an enabled LUT. */
-enum { Z8_LUT_CAPABILITIES = 9, Z8_LUT_PREPARE_PATH };
+enum { Z8_LUT_CAPABILITIES = 9, Z8_LUT_PREPARE_PATH, Z8_LUT_SOURCE_SHA256 };
 /* Old workers return FX_ARGUMENT (1) for the unknown capabilities query. */
-enum { FX_Z8_LUT_CAP_PATH = 1u << 8 };
+enum { FX_Z8_LUT_CAP_PATH = 1u << 8, FX_Z8_LUT_CAP_SOURCE_SHA256 = 1u << 9 };
 enum { REAR_CLEAR = 4, REAR_READY = 5, REAR_RETIRE = 6, REAR_PRESENTED = 7, REAR_WORKER_STEP = 2 };
 /* STEP already paced an accelerated EVF turn and can resume without an outer delay. */
 enum { REAR_STREAMING = 0x100 };
@@ -58,7 +58,8 @@ enum {
     FX_Z8_FLIGHT_JPEG_FALLBACK, FX_Z8_FLIGHT_JPEG_YIELD,
     FX_Z8_FLIGHT_PREVIEW_ROUTE_SWITCH, FX_Z8_FLIGHT_PREVIEW_CAPTURE_ABORT,
     FX_Z8_FLIGHT_PREVIEW_POWER_OFF, FX_Z8_FLIGHT_PACK_FAULT, FX_Z8_FLIGHT_PACK_STOP,
-    FX_Z8_FLIGHT_STALL, FX_Z8_FLIGHT_SMP_QUARANTINE
+    FX_Z8_FLIGHT_STALL, FX_Z8_FLIGHT_SMP_QUARANTINE,
+    FX_Z8_FLIGHT_CARD_FAILURE, FX_Z8_FLIGHT_STOP_DRAIN
 };
 enum { FX_Z8_FLIGHT_BURST_FALLBACK = 1u << 4, FX_Z8_FLIGHT_DEADLINE = 1u << 5,
        FX_Z8_FLIGHT_CONTENTION = 1u << 6 };
@@ -95,7 +96,26 @@ enum {
 enum {
     FX_Z8_HB_CARD_DRIVE = 1, FX_Z8_HB_CARD_OPEN, FX_Z8_HB_CARD_READ, FX_Z8_HB_CARD_WRITE,
     FX_Z8_HB_CARD_CLOSE, FX_Z8_HB_CARD_REMOVE, FX_Z8_HB_CARD_RENAME, FX_Z8_HB_DIR_OPEN,
-    FX_Z8_HB_DIR_NEXT, FX_Z8_HB_DIR_CLOSE, FX_Z8_HB_CARD_CLEAN, FX_Z8_HB_CRASH_WRITE
+    FX_Z8_HB_DIR_NEXT, FX_Z8_HB_DIR_CLOSE, FX_Z8_HB_CARD_CLEAN, FX_Z8_HB_CRASH_WRITE,
+    FX_Z8_HB_CARD_SIZE, FX_Z8_HB_CLOSE_OWNER
+};
+
+/* Card failures use the operation in flags[15:8] and preserve the firmware's
+ * raw return status in a, the drive in b, and the admission epoch in c. */
+static inline void fx_z8_lut_card_failure(unsigned op, uint32_t error, char drive, uint32_t epoch) {
+    fx_z8_photo_flight(FX_Z8_FLIGHT_CARD_FAILURE, (uint16_t)(op << 8),
+                       error, (uint8_t)drive, epoch);
+}
+
+static inline int fx_z8_lut_media_error(uint32_t status) {
+    return status == UINT32_C(0x80001005) || status == UINT32_C(0x80001003) ||
+           status == UINT32_C(0x88000105);
+}
+
+enum {
+    FX_Z8_DRAIN_WORKER_BUSY = 1u, FX_Z8_DRAIN_DIRECTORY = 2u, FX_Z8_DRAIN_PROVIDERS = 4u,
+    FX_Z8_DRAIN_FILE_RETAINED = 8u, FX_Z8_DRAIN_DIR_RETAINED = 16u,
+    FX_Z8_DRAIN_CRASH_LOG = 32u, FX_Z8_DRAIN_UI = 64u
 };
 typedef struct {
     uint32_t stage, cap_num, core, aux;
@@ -157,15 +177,21 @@ typedef struct {
     uint32_t ticket;
 } FxZ8LutOutput;
 
-/* The rear provider owns this naturally aligned word from publication through
- * retirement. The high half is the mount-session epoch, low bit admits new
- * I/O, and the remainder counts operations admitted before the gate closed.
- * A lifecycle stop sets bit 31 so a late OFF cancellation cannot reopen it. */
-typedef struct { uint64_t state; } FxZ8LutIoGate;
+/* The first word carries the admission epoch in its high half. The low bit
+ * admits I/O and the other low bits carry references and shutdown state.
+ * Mount identity is independent: its low byte is the last observed drive and
+ * the high bits advance on drive changes, including observed disappearance. */
+typedef struct { uint64_t state; uint32_t mount; } FxZ8LutIoGate;
+/* Optional native Plan A close observer. Its entry is absent from older and
+ * standalone compositions, which keep the same gate layout and behavior. */
+#define FX_Z8_POST_LUT_CLOSE_ENTRY 0x40b60400u
+#define FX_Z8_POST_LUT_CLOSE_MARKER 0x528a083fu
+
+#define FX_Z8_LUT_IO_CANCEL UINT64_C(0x00800000)
 #define FX_Z8_LUT_IO_STOPPED UINT64_C(0x80000000)
 #define FX_Z8_LUT_IO_EARLY_OFF UINT64_C(0x04000000)
-#define FX_Z8_LUT_IO_REFS UINT64_C(0x7bfffffe)
-/* Card references use bits 1..23, helper ownership uses bits 24..25,
+#define FX_Z8_LUT_IO_REFS UINT64_C(0x7b7ffffe)
+/* Card references use bits 1..22, helper ownership uses bits 24..25,
  * and frame leases use bits 27..30. Epoch changes preserve all three. */
 #define FX_Z8_LUT_HELPER_JPEG UINT64_C(0x01000000)
 #define FX_Z8_LUT_HELPER_REAR UINT64_C(0x02000000)
@@ -173,6 +199,21 @@ typedef struct { uint64_t state; } FxZ8LutIoGate;
 #define FX_Z8_LUT_IO_FRAME UINT64_C(0x78000000)
 #define FX_Z8_LUT_IO_FRAME_ONE UINT64_C(0x08000000)
 #define FX_Z8_LUT_IO_CARD (FX_Z8_LUT_IO_REFS & ~(FX_Z8_LUT_IO_FRAME | FX_Z8_LUT_HELPERS))
+
+static inline uint32_t fx_z8_lut_io_mount(const FxZ8LutIoGate *gate) {
+    return __atomic_load_n(&gate->mount, __ATOMIC_ACQUIRE);
+}
+
+static inline uint32_t fx_z8_lut_io_observe_mount(FxZ8LutIoGate *gate, char drive) {
+    uint32_t value = drive == 'A' || drive == 'B' ? (uint8_t)drive : 0;
+    uint32_t old = fx_z8_lut_io_mount(gate), next;
+    do {
+        if ((old & 255u) == value || old >= UINT32_C(0xffffff00)) return old;
+        next = ((old & ~255u) + 256u) | value;
+    } while (!__atomic_compare_exchange_n(&gate->mount, &old, next, 1,
+                                           __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
+    return next;
+}
 
 static inline uint32_t fx_z8_lut_io_epoch(const FxZ8LutIoGate *gate) {
     uint64_t state = __atomic_load_n(&gate->state, __ATOMIC_ACQUIRE);
@@ -190,7 +231,16 @@ static inline int fx_z8_lut_io_take(FxZ8LutIoGate *gate, uint32_t epoch) {
 }
 
 static inline void fx_z8_lut_io_drop(FxZ8LutIoGate *gate) {
-    __atomic_fetch_sub(&gate->state, 2u, __ATOMIC_RELEASE);
+    uint64_t state = __atomic_fetch_sub(&gate->state, 2u, __ATOMIC_ACQ_REL);
+    if ((state & (FX_Z8_LUT_IO_CANCEL | FX_Z8_LUT_IO_CARD)) != (FX_Z8_LUT_IO_CANCEL | 2u)) return;
+    state -= 2u;
+    /* Finish only the recorded CANCEL. Another OFF or STOP may clear it
+     * between the last close and this CAS. */
+    do {
+        if (!(state & FX_Z8_LUT_IO_CANCEL) || (state & FX_Z8_LUT_IO_CARD)) return;
+    } while (!__atomic_compare_exchange_n(&gate->state, &state,
+                                           ((state >> 32) + 1u) << 32 | (state & FX_Z8_LUT_IO_REFS) | 1u,
+                                           1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
 }
 
 static inline int fx_z8_lut_frame_take(FxZ8LutIoGate *gate, uint32_t epoch) {
@@ -229,11 +279,21 @@ static inline void fx_z8_lut_helpers_drop(FxZ8LutIoGate *gate, uint64_t owner) {
     __atomic_fetch_and(&gate->state, ~owner, __ATOMIC_RELEASE);
 }
 
-static inline void fx_z8_lut_io_close(FxZ8LutIoGate *gate, int lifecycle) {
+static inline void fx_z8_lut_io_close_raw(FxZ8LutIoGate *gate, int lifecycle) {
     uint64_t state = __atomic_load_n(&gate->state, __ATOMIC_ACQUIRE);
     uint64_t stop = lifecycle ? FX_Z8_LUT_IO_STOPPED : FX_Z8_LUT_IO_EARLY_OFF;
-    while (!__atomic_compare_exchange_n(&gate->state, &state, (state & ~UINT64_C(1)) | stop,
+    while (!__atomic_compare_exchange_n(&gate->state, &state, (state & ~(FX_Z8_LUT_IO_CANCEL | 1u)) | stop,
                                         1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) { }
+}
+
+static inline __attribute__((noinline)) void fx_z8_lut_io_close(FxZ8LutIoGate *gate, int lifecycle) {
+#if defined(__aarch64__) && defined(FX_FREESTANDING)
+    if (*(const volatile uint32_t *)(uintptr_t)(FX_Z8_POST_LUT_CLOSE_ENTRY + 4u) == FX_Z8_POST_LUT_CLOSE_MARKER) {
+        ((void (*)(FxZ8LutIoGate *, int))(uintptr_t)FX_Z8_POST_LUT_CLOSE_ENTRY)(gate, lifecycle);
+        return;
+    }
+#endif
+    fx_z8_lut_io_close_raw(gate, lifecycle);
 }
 
 static inline void fx_z8_lut_io_reopen(FxZ8LutIoGate *gate, int cancel) {
@@ -242,7 +302,8 @@ static inline void fx_z8_lut_io_reopen(FxZ8LutIoGate *gate, int cancel) {
     do {
         const uint64_t epoch = state >> 32;
         if (epoch == UINT32_MAX || (cancel && (!epoch || (state & (FX_Z8_LUT_IO_STOPPED | 1u))))) return;
-        next = ((epoch + 1u) << 32) | (state & FX_Z8_LUT_IO_REFS) | 1u;
+        next = cancel && (state & FX_Z8_LUT_IO_CARD) ? state | FX_Z8_LUT_IO_CANCEL :
+               ((epoch + 1u) << 32) | (state & FX_Z8_LUT_IO_REFS) | 1u;
     } while (!__atomic_compare_exchange_n(&gate->state, &state, next,
                                            1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
 }

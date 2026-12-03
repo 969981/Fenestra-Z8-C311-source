@@ -12,6 +12,9 @@ enum { PHOTO_RECORD_V1_BYTES = 64, PHOTO_RECORD_BYTES = 96, PHOTO_FILES_PER_PAGE
 enum { PHOTO_ROOT, PHOTO_FOLDER };
 #define PHOTO_FLAT_FOLDER "~"
 enum { PHOTO_BURST_PAGE = 0x5d5, PHOTO_LUT_PAGE = 0x5d6, PHOTO_LUT_ROW = 0x4800 };
+enum { PHOTO_PREVIEW_ROW = 1, PHOTO_FIRST_FILE_ROW = 2,
+       PHOTO_PREVIOUS_ROW = PHOTO_FIRST_FILE_ROW + PHOTO_FILES_PER_PAGE,
+       PHOTO_NEXT_ROW, PHOTO_LUT_ROWS };
 enum { PHOTO_C30_ITEM = 0x3ccc, PHOTO_C120_ITEM = 0x3ccd };
 enum { PHOTO_FIRST_TEXT = 0x1f40, PHOTO_TEXT_END = 0x1f4b };
 enum { PHOTO_FLIGHT_COUNT = 64, PHOTO_CRASH_LOG_BYTES = 4096 };
@@ -27,6 +30,7 @@ typedef struct {
 extern PhotoWatchdogStatus photo_watchdog_status;
 extern _Atomic uint64_t crash_flush_request;
 void photo_crash_request(uint32_t reason);
+void photo_card_activity(void);
 uint64_t photo_flight_ms(void);
 uint16_t photo_flight_core(void);
 void photo_flight_log(uint16_t event, uint16_t core_flags, uint32_t a, uint32_t b, uint32_t c);
@@ -40,6 +44,7 @@ uint32_t photo_flight_format(char *buffer, uint32_t reason, uint32_t pending, ui
 typedef struct {
     uint64_t generation;
     char path[FX_Z8_LUT_PATH_BYTES];
+    uint32_t preview_enabled;
 } PhotoChoice;
 
 typedef struct {
@@ -75,7 +80,9 @@ typedef struct {
 typedef enum {
     PHOTO_NO_LUT, PHOTO_QUEUED, PHOTO_READING, PHOTO_PREPARING, PHOTO_READY,
     PHOTO_MISSING, PHOTO_LOAD_ERROR, PHOTO_SAVE_ERROR, PHOTO_CLEAR_SAVE_ERROR,
-    PHOTO_WORKER_ERROR, PHOTO_JOURNAL_ERROR, PHOTO_CLEAR_RETIRING
+    PHOTO_WORKER_ERROR, PHOTO_JOURNAL_ERROR, PHOTO_CLEAR_RETIRING,
+    PHOTO_DIRECTORY_ERROR, PHOTO_MEDIA_UNAVAILABLE, PHOTO_CLOSE_UNCERTAIN, PHOTO_SETTINGS_IO_ERROR,
+    PHOTO_PREVIEW_ERROR
 } PhotoPhase;
 
 typedef struct {
@@ -86,7 +93,8 @@ uint32_t photo_crc32(const uint8_t *, size_t);
 FxResult photo_choice_read(const uint8_t *, size_t, PhotoChoice *);
 FxResult photo_choice_write(const PhotoChoice *, uint8_t [PHOTO_RECORD_BYTES]);
 FxResult photo_journal_load(const PhotoFileIO *, char drive, PhotoJournal *);
-FxResult photo_journal_save(const PhotoFileIO *, char drive, const char *path);
+/* A null path updates the preview setting while retaining the saved LUT. */
+FxResult photo_journal_save(const PhotoFileIO *, char drive, const char *path, uint32_t preview_enabled);
 FxResult photo_file_exists(const PhotoFileIO *, char drive, const char *path);
 void photo_card_path(char drive, const char *relative, char *out);
 void photo_folder_path(const char *category, const char *name, char *out);
@@ -99,6 +107,8 @@ void photo_catalog_finish(const PhotoCatalog *, PhotoPage *);
 
 int photo_burst_rate(uint32_t row, int toggle);
 uint32_t photo_lut_select(const char *name, uint64_t gui_epoch);
+uint32_t photo_preview_enabled(void);
+void photo_preview_toggle(uint64_t gui_epoch);
 void photo_lut_request_page(int32_t direction);
 void photo_lut_enter_folder(const char *category, uint32_t root_focus);
 void photo_lut_leave_folder(uint32_t root_focus);
@@ -110,6 +120,9 @@ uint64_t photo_gui_epoch(void);
 void photo_burst_power(uint32_t cancel);
 uint64_t photo_open_arm(const char *path);
 void photo_open_complete(uint64_t token);
+#if defined(FX_Z8_POST_LUT_TAP)
+void photo_post_lut_bind(FxZ8LutIoGate *, const _Atomic uint32_t *);
+#endif
 
 uint32_t photo_text_lookup(int32_t language, int32_t id, const uint16_t **text, uint32_t *bytes);
 void photo_ui_deactivate(void);

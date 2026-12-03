@@ -1,5 +1,6 @@
 """Package the card-backed JPEG 3D LUT WLM for cold-retry3."""
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -68,6 +69,17 @@ def verify_jpeg_peers(components):
     return dict(start=hex(JPEG_ARENA[0]), end=hex(JPEG_ARENA[1]), collisions=0, peers=peers)
 
 
+def standalone_peers():
+    # The menu builder owns the pinned peer corpus. Import it only for the
+    # standalone entry point, where current menu and rear builds are absent.
+    from build_z8_photo_menu import (LEGACY_JPEG, LEGACY_JPEG_SHA, LEGACY_REAR, LEGACY_REAR_SHA,
+                                     bundle_at, bundle_components, peer_bundles, released_photo)
+
+    bundles = [*peer_bundles().values(), released_photo(), bundle_at(LEGACY_REAR, LEGACY_REAR_SHA),
+               bundle_at(LEGACY_JPEG, LEGACY_JPEG_SHA)]
+    return [component for bundle in bundles for component in bundle_components(bundle)]
+
+
 def assemble_unit(run, assembly, obj):
     run('clang', '--target=aarch64-none-elf', '-x', 'assembler', '-c', assembly, '-o', obj)
 
@@ -124,13 +136,16 @@ def audit_simd(run, elf, isolated):
 
 
 def write_foundation_bindings(foundation, output, shared_output=False):
-    if sha(foundation) != FOUNDATION:
-        raise ValueError('exact cold-retry3 MAIN required for native bindings')
+    profile = json.loads((ROOT / 'host/data/card-native-c311-cold-retry3.json').read_bytes())
     helpers = {name: address for name, address in CARD_HELPERS.items()
                if shared_output or (not name.startswith('SEM_') and name not in ('TASK_CREATE', 'TASK_DELETE', 'TASK_RESUME'))}
-    # The exact foundation identity pins these file and allocator entry points.
-    helpers.update(CARD_OPEN=0x402DD4F8, CARD_READ=0x401D3BA0, CARD_CLOSE=0x402DD558,
-                   HEAP_ALLOC=0x40D2C408, HEAP_FREE=0x40D2C448)
+    for name, profile_name in (('CARD_OPEN', 'open'), ('CARD_READ', 'read'), ('CARD_CLOSE', 'close'),
+                               ('HEAP_ALLOC', 'allocate'), ('HEAP_FREE', 'release')):
+        item = profile['functions'][profile_name]
+        start = item['address'] - BASE
+        if foundation[start:start + 32].hex() != item['hex32']:
+            raise ValueError(f'{profile_name} does not match the workbench card helper')
+        helpers[name] = item['address']
     binding = []
     rows = []
     for name, address in helpers.items():
@@ -143,15 +158,18 @@ def write_foundation_bindings(foundation, output, shared_output=False):
     (output / 'jpeg_lut_foundation.h').write_text('\n'.join(binding) + '\n', encoding='ascii')
 
 
-def build(stock_path, foundation_path, output, llvm, linked=False, shared_output=False, *, peer_components):
+def build(stock_path, foundation_path, output, llvm, linked=False, shared_output=False, *,
+          peer_components=None, preview_only=False):
     if shared_output and not linked:
         raise ValueError('shared output requires the headless linked frontend')
+    if preview_only and not shared_output:
+        raise ValueError('preview-only provider requires shared output')
     stock, foundation = stock_path.read_bytes(), foundation_path.read_bytes()
     verify_arena(stock)
     if sha(foundation) != FOUNDATION:
         raise ValueError('exact cold-retry3 MAIN required')
     verify_jpeg_extension_preimage(stock, foundation)
-    peer_scan = verify_jpeg_peers(peer_components)
+    peer_scan = verify_jpeg_peers(standalone_peers() if peer_components is None else peer_components)
     output = output.resolve()
     if not output.is_relative_to(ROOT / 'build'):
         raise ValueError('new output under build/ required')
@@ -170,10 +188,14 @@ def build(stock_path, foundation_path, output, llvm, linked=False, shared_output
              '-flto', '-ffunction-sections', '-fdata-sections', '-DFX_FREESTANDING=1', '-I', ROOT / 'include', '-I', output)
     if shared_output:
         flags += ('-DFX_Z8_LUT_SHARED_OUTPUT=1',)
+    if preview_only:
+        flags += ('-DFX_Z8_LUT_PREVIEW_ONLY=1',)
     lto_objects, native_objects = [], []
     sources = [SOURCE / name for name in ('native.c', 'cube.c', 'cube_frame.c', 'xm6.c')]
-    if shared_output:
+    if shared_output and not preview_only:
         sources.extend(SOURCE / name for name in ('cube_frame_neon.c', 'smp.c'))
+    if preview_only:
+        sources.extend((SOURCE / 'smp.c', ROOT / 'src/sha256.c'))
     for src in (*sources, ROOT / 'src/memory.c'):
         obj = output / (src.stem + '.o')
         # Keep SIMD isolated even at link time. RTOS control and hook code
@@ -189,17 +211,19 @@ def build(stock_path, foundation_path, output, llvm, linked=False, shared_output
             compile_audited_unit(run, (*unit_flags, optimize), src, obj)
             native_objects.append(obj)
     elf = output / 'native.elf'
+    hooks = () if preview_only else HOOKS
     link = ('-m', 'aarch64elf', '--build-id=none', '-z', 'max-page-size=4096', '--gc-sections',
             '--undefined=fx_z8_jpeg_lut_control', '--undefined=fx_z8_jpeg_snapshot_meta',
             '--undefined=fx_z8_jpeg_phase_telemetry',
-            *(f'--undefined={name}' for _, name in HOOKS), '-T', SOURCE / 'native.ld')
+            *(f'--undefined={name}' for _, name in hooks), '-T', SOURCE / 'native.ld')
     lto = output / 'jpeg'
     run('ld.lld', *link, '--lto-emit-asm', *lto_objects, *native_objects, '-o', lto)
     assembly, combined = lto.with_suffix('.audit.s'), lto.with_suffix('.o')
     lto.with_suffix('.lto.s').rename(assembly)
     assemble_unit(run, assembly, combined)
     run('ld.lld', *link, *native_objects, combined, '-o', elf)
-    simd_audit = audit_simd(run, elf, ('jpeg_cube_cache_row_neon', 'jpeg_neon_sentinel') if shared_output else ())
+    simd_audit = audit_simd(run, elf, ('jpeg_cube_cache_row_neon', 'jpeg_neon_sentinel')
+                            if shared_output and not preview_only else ())
     symbols = {parts[2]: int(parts[0], 16) for line in run('llvm-nm', '-n', elf).splitlines()
                if len(parts := line.split()) == 3}
     data = elf.read_bytes()
@@ -221,10 +245,10 @@ def build(stock_path, foundation_path, output, llvm, linked=False, shared_output
 
     control = symbols['fx_z8_jpeg_lut_control']
     if not all(patches[0].address <= address < patches[0].address + len(patches[0].new)
-               for address in (entry, control, *(symbols[name] for _, name in HOOKS))):
+               for address in (entry, control, *(symbols[name] for _, name in hooks))):
         raise ValueError('native entry outside executable record')
     hook_rows = []
-    for site, name in HOOKS:
+    for site, name in hooks:
         call_offset = site - BASE
         original, = struct.unpack('<I', _word_branch(site, JPEG_ENCODER))
         old = struct.pack('<I', original | 0x80000000)
@@ -262,16 +286,30 @@ def build(stock_path, foundation_path, output, llvm, linked=False, shared_output
                                     stock_zero=True, foundation_zero=True),
                   frontend_required=parsed['frontend_metadata']['required'],
                   main_sha256=FOUNDATION, stock_sha256=STOCK_SHA256, plan_sha256=sha(plan), symbols=symbols,
-                  hook=hook_rows[0], hooks=hook_rows,
+                  hook=hook_rows[0] if hook_rows else None, hooks=hook_rows,
                   segments=[dict(address=p.address, bytes=len(p.new), sha256=sha(p.new)) for p in patches if p.kind == IMAGE],
                   xm6_input='owned_full_frame_snapshot', xm6_capture_deadline_ms=2000,
                   arm_render='borrowed_const_source_to_private_output',
                   arm_core1_offload=dict(views=['MAIN', 'HD'], helper_cores=[2, 3], wait_ticks=1,
-                                         fallback_slice_ms=4, fallback_delay_ticks=3) if shared_output else None,
+                                         fallback_slice_ms=4, fallback_delay_ticks=3) if shared_output and not preview_only else None,
                   arm_max_stripes=3 if shared_output else 1, phase_telemetry=symbols['fx_z8_jpeg_phase_telemetry'],
                   burst_telemetry=symbols.get('fx_z8_jpeg_burst_telemetry'),
+                  skip_telemetry=symbols.get('fx_z8_jpeg_skip_telemetry'),
                   arm_maintenance_rows=16, capture_chunk_rows=32, capture_cooperative_slice_ms=10,
                   card_cube_operation=5, linked_cube_operation=6, linked=linked,
-                  shared_output=shared_output, physical_qualified=False)
+                  shared_output=shared_output, preview_only=preview_only, physical_qualified=False)
     (output / 'build.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--stock', type=Path, default=ROOT / 'inputs/z8-c311-main.bin')
+    parser.add_argument('--foundation', type=Path, required=True)
+    parser.add_argument('--llvm-bin', type=Path, default=LLVM)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--linked', action='store_true', help='let the live-view plugin own the menu')
+    parser.add_argument('--shared-output', action='store_true', help='use the native photo menu output permit')
+    args = parser.parse_args()
+    print(json.dumps(build(args.stock, args.foundation, args.output, args.llvm_bin.resolve(), args.linked,
+                           args.shared_output), indent=2))
