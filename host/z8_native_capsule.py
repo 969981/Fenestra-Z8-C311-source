@@ -233,6 +233,21 @@ def _word_branch(site,target):
     return struct.pack('<I',0x14000000|((delta//4)&0x3ffffff))
 
 
+def branch_word(source,target,*,linked=False):
+    """Encode an AArch64 B (or BL with linked=True) immediate from source to target."""
+    delta=target-source
+    if delta%4 or not -(1<<27)<=delta<1<<27:raise ValueError('native branch is out of range')
+    return struct.pack('<I',(0x94000000 if linked else 0x14000000)|((delta//4)&0x3ffffff))
+
+
+def branch_target(source,word):
+    """Return the target of a B/BL immediate word at source, or None if it is not one."""
+    if word&0x7c000000!=0x14000000:return None
+    immediate=word&0x3ffffff
+    if immediate&0x2000000:immediate-=0x4000000
+    return source+immediate*4
+
+
 def read_controls_elf(blob,mask):
     # Fixed ET_EXEC AArch64 only: ELF loading is copying, never runtime linking.
     if not 64<=len(blob)<=16*1024*1024 or blob[:16]!=b'\x7fELF\x02\x01\x01'+bytes(9):

@@ -13,8 +13,8 @@
     },
     {
       "path": ".gitignore",
-      "bytes": 403,
-      "sha256": "4ce847504366452bba38e725672cf9c17fd2bfab7794b3ef2ac13597912597b4"
+      "bytes": 430,
+      "sha256": "b9959acf549da1e0a74668a8a3feb2301cb08bc64c98b444af5e4ceec4026090"
     },
     {
       "path": "AGENTS.md",
@@ -127,6 +127,21 @@
       "sha256": "05fb4e2ccb098fd57caa22ec8ada7bb327cdbf61eb671f1154cde005b953183c"
     },
     {
+      "path": "docs/plugins/sp_af-addresses.md",
+      "bytes": 49662,
+      "sha256": "cbfa39d3c38ccdfcf854535a311edd0acf33447cb4c4a08f5286adccdfef1322"
+    },
+    {
+      "path": "docs/plugins/sp_af-test-record.md",
+      "bytes": 22395,
+      "sha256": "a92a641bf8e5934b7e8fe6e9ef786fdec208eb3ba2353b3a220a9d1f04b26db4"
+    },
+    {
+      "path": "docs/plugins/sp_af.md",
+      "bytes": 5482,
+      "sha256": "92f78180a53c8bf2d8498773a2ea20b689164d0ad0456c2b571bdc12b42202d8"
+    },
+    {
       "path": "docs/porting.md",
       "bytes": 7727,
       "sha256": "b2eb0d410b2d1d22cd854f73d41a7875c716a27e6327b4b2dce19c3515274519"
@@ -173,8 +188,8 @@
     },
     {
       "path": "docs/z8-build.zh-CN.md",
-      "bytes": 5685,
-      "sha256": "b7ea40817763457319f8c737d1a47409626f65f2e505bd4ace46ee8405929394"
+      "bytes": 7240,
+      "sha256": "5480d147d29090075955ef4d921a2f41c9da4ae15eaa8b03ce0f8c3c066b9cc2"
     },
     {
       "path": "docs/z8-sdk.md",
@@ -337,6 +352,11 @@
       "sha256": "8ed2c1b2d793c9d5db433ccae4b76dec65c03193ab14bfa21175c24c32a92c44"
     },
     {
+      "path": "host/build_z8_sp_af.py",
+      "bytes": 28797,
+      "sha256": "0da62038b75d2a2271b64ca54af8ed4d958cdf938e8f7e4d55e32b9b3a9f7fcf"
+    },
+    {
       "path": "host/build_z9_core.py",
       "bytes": 12820,
       "sha256": "9b14b40c49787c2f294aedaa4e0320a670ac85a88e4f7d58af4a681b59720d69"
@@ -365,6 +385,31 @@
       "path": "host/compiler_dependencies.py",
       "bytes": 2363,
       "sha256": "257c35278bb24f0c022905b49d821eb43a57461e3b6af1a9e442c08857f2ce6c"
+    },
+    {
+      "path": "host/data/sp-af-arena.json",
+      "bytes": 23968,
+      "sha256": "210bf7adc097a2bd471cc0dd19cdc5cad3c1c28ef3671e1248690872162323b0"
+    },
+    {
+      "path": "host/data/sp-af-extracted.json",
+      "bytes": 23745,
+      "sha256": "c25ae2b55282e9c5c6d1939a4ee94bfc2d6ac3088a11c0e59d32fd6157440da9"
+    },
+    {
+      "path": "host/data/sp-af-patches.json",
+      "bytes": 10655,
+      "sha256": "77961e4f946fe6a5653b1ba241f11f81d4e8ca10833b8a7cb9057930bc15a40e"
+    },
+    {
+      "path": "host/data/sp-af-persist.json",
+      "bytes": 10679,
+      "sha256": "2d3ee478c345ac9bbf6036d75ab2b9eae676cda951a1d74568466a81d2dc8dbc"
+    },
+    {
+      "path": "host/data/sp-af-slotmap.json",
+      "bytes": 4211,
+      "sha256": "b75ed704d9429469665fd9a0441a06f09295d20bbc658e7c637f571b4eb36680"
     },
     {
       "path": "host/data/z8-stock-simplified-chinese.json",
@@ -678,8 +723,8 @@
     },
     {
       "path": "host/z8_native_capsule.py",
-      "bytes": 52619,
-      "sha256": "d5a467006c517c20e8dc2c9f775151ee3bf11dae6d897b90e798f05fe5142af4"
+      "bytes": 53243,
+      "sha256": "a6df835a4df43ee4907b7d7cc500efc9880ab79273c6f397ca314ab5c8f5ecb0"
     },
     {
       "path": "host/z8_native_profile.py",
@@ -1612,6 +1657,11 @@
       "sha256": "8e6d34460b39644b89162c18b8a81f8ddf224d3715201a8cda1ed17fa27a9196"
     },
     {
+      "path": "modules/sp_af/module.c",
+      "bytes": 12528,
+      "sha256": "0f207c04e26e7348409ecccf06a5f2a4f11776fb59c47370d43adc4bc68dc7c9"
+    },
+    {
       "path": "nativepacks/feature_controls/README.md",
       "bytes": 8158,
       "sha256": "516f93e320c8ef3f4c1e8c3ce309a20cab69e09ce9b2f1b4f4170dbbc151fd73"
@@ -1675,6 +1725,21 @@
       "path": "nativepacks/feature_controls/tests/test_precapture_subscription.c",
       "bytes": 3150,
       "sha256": "e652f9f1f33a86f1180de0ccb54dada9f69456a18c070c91268c90e73ef8bff5"
+    },
+    {
+      "path": "nativepacks/sp_af/component_entry.S",
+      "bytes": 4220,
+      "sha256": "7fe5dc09b7020032b066158dd9fd1c170b4b71edf567fbf5e88eed4bbb781f99"
+    },
+    {
+      "path": "nativepacks/sp_af/sp_af.ld",
+      "bytes": 750,
+      "sha256": "4965b5b8f5e880713289c932e9790420a0ba8f4c879016b0caa8fc36dc96499c"
+    },
+    {
+      "path": "nativepacks/sp_af/write_handler.S",
+      "bytes": 1612,
+      "sha256": "2d3c723b810406c4c6da36dd7e1af901f9812a56895c48e2e9dec2dd88ba6f74"
     },
     {
       "path": "nativepacks/wlm_controls/README.md",
@@ -1807,9 +1872,29 @@
       "sha256": "5dcd9506b973b60abc99c10a553d9134f25ade605403c2181d4f40af97ec01c7"
     },
     {
+      "path": "scripts/audit_card.py",
+      "bytes": 5084,
+      "sha256": "9fbb7857e5347c1a03d8921b26fc340075f2951266545d945be5530fae88c6a6"
+    },
+    {
+      "path": "scripts/inject_exfat.py",
+      "bytes": 14240,
+      "sha256": "66b5a62a0093cd1873f82f7f7680fb5d6a36eac698d974dd791b7a895c5c1ceb"
+    },
+    {
+      "path": "scripts/prepare_sp_af_toolkit.py",
+      "bytes": 4389,
+      "sha256": "d5b01686c4bd4116cd4aae6804cbc10048614b1e801865cb44005b21fcb6807f"
+    },
+    {
       "path": "scripts/prepare_z8_feature_toolkit.py",
       "bytes": 2588,
       "sha256": "7443174a19de006c1e4d80c89932d65d1c89d371c2567cc6914e3ae26da5310e"
+    },
+    {
+      "path": "scripts/sp_af_session.py",
+      "bytes": 26951,
+      "sha256": "167733c954fa6686eeaf7b1f1a7b758686e32e9b3fbf6ab96390dcc8f4bbb03a"
     },
     {
       "path": "src/accounting.c",
@@ -3082,6 +3167,61 @@
       "sha256": "a9b2c40f2c66d663a04de69ecfad7df907db9a0434af7f12594cafcdd8746436"
     },
     {
+      "path": "tests/test_sp_af_address.py",
+      "bytes": 2822,
+      "sha256": "86946996dc0ecc4172e27534573b5dfdf1b0338a3daf36b72ba841482b29d18e"
+    },
+    {
+      "path": "tests/test_sp_af_arena.py",
+      "bytes": 53107,
+      "sha256": "9a3f4162ea5d75b2aa3acd8b825d2bfc856fe7a518461a935cac0fbbfe00b699"
+    },
+    {
+      "path": "tests/test_sp_af_build.py",
+      "bytes": 37249,
+      "sha256": "730bccdf199a692e8e40c46f0c1168b2570e5fa11dc20812a88feeae6eec9a20"
+    },
+    {
+      "path": "tests/test_sp_af_extraction.py",
+      "bytes": 42416,
+      "sha256": "3893c69331a709f134bb061c3ac64d288bf2bb05aae7c8f087bde8af1a29cb0a"
+    },
+    {
+      "path": "tests/test_sp_af_module.c",
+      "bytes": 31854,
+      "sha256": "6873140af42fd0a0f018efb6ffa4523d1b001eae742a9158c061de3f1e425ad5"
+    },
+    {
+      "path": "tests/test_sp_af_module.py",
+      "bytes": 14725,
+      "sha256": "81ea2f7ed96d1a9aa4b221f85f9f8aeafe67d41a9570762172975af0b786f83e"
+    },
+    {
+      "path": "tests/test_sp_af_module_core.c",
+      "bytes": 24149,
+      "sha256": "73573e6e45a154ecd1cf2bdb62e2613d6b427e8b5c27887b755ffc0bb93dbcf2"
+    },
+    {
+      "path": "tests/test_sp_af_patches.py",
+      "bytes": 12876,
+      "sha256": "11475d9d703d7a87ed78dd030daab2e76c084072792818242330a3ae22abf7d0"
+    },
+    {
+      "path": "tests/test_sp_af_persist.py",
+      "bytes": 35675,
+      "sha256": "7aeaecc2e2f949491d2ce4c97381d4d0b335495d99492103b04a03c0bc724cb1"
+    },
+    {
+      "path": "tests/test_sp_af_release.py",
+      "bytes": 14515,
+      "sha256": "b2354f86d9529f52e899e1bdf33aab38b7a9ea3d611b76ecf8e3396a6ccaa8ea"
+    },
+    {
+      "path": "tests/test_sp_af_vendor.py",
+      "bytes": 3209,
+      "sha256": "577f8468a61cf396e36ec68c8392a46191ce4bb5e5bf045c92f4446368ae6bae"
+    },
+    {
       "path": "tests/test_suite_video.c",
       "bytes": 5456,
       "sha256": "97fcd94ba473a6411d186cce7b668d8539723dce0dd8c03008bf79ea36bf8e2f"
@@ -3272,6 +3412,11 @@
       "sha256": "ff3e45b03b94731ec5e3b49c83b906812ca87d5e6920872488d3ebf363274e3d"
     },
     {
+      "path": "tests/wlm_fixtures.py",
+      "bytes": 1411,
+      "sha256": "61930275590d38f97cb9f768b4ca1d8dc8dd11597a10781a6a53e6168bb002ef"
+    },
+    {
       "path": "vendor/NikonFirmwarePatch-container/LICENSE",
       "bytes": 35149,
       "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
@@ -3400,6 +3545,11 @@
       "path": "vendor/NikonFirmwarePatch-features.lock.json",
       "bytes": 14778,
       "sha256": "be51d4d099a34c03eeebf14e5f5acd4743168b1edac725d968e5bd0422cacbdd"
+    },
+    {
+      "path": "vendor/SP-z8-spd-v36lite.lock.json",
+      "bytes": 2512,
+      "sha256": "96b6b7c37c6c77242771a549efcf33b93d7dfa67892453ddc49fb51e435db577"
     },
     {
       "path": "verify_source.py",

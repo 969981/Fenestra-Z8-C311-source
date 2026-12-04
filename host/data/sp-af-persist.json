@@ -1,0 +1,216 @@
+{
+  "schema": "fenestra.sp-af-persist/v1",
+  "slot": "0x409b0000",
+  "note": "sp_af 的持久化语义。合法位集来自 SP 勾选页的两张位表（页面数据 span 里的照片表与视频表），读侧按位集过滤，写侧经槽位里的写入处理器直写。行表把引擎门的模式到位映射、SP 页面的行 ID 与原厂文本 ID、显示名合成一行一个开关：两域都有的位一行双写两域，只在单一域存在的位只写该域。本文件只记地址、编号、位和显示名，不含 SP 的字节；显示名是原厂语言表第 8 号语言（简体中文）的字符串，英文对照取第 1 号语言。tests/test_sp_af_persist.py 对 vendor span 字节、原厂语言表、引擎门指令和 SP 勾选页的填充函数与切换函数重新算一遍。",
+  "photo_bits": "0x5ff",
+  "video_bits": "0x6f1",
+  "photo_table": ["0x1", "0x2", "0x4", "0x8", "0x10", "0x20", "0x40", "0x80", "0x100", "0x400"],
+  "video_table": ["0x1", "0x10", "0x20", "0x40", "0x80", "0x200", "0x400"],
+  "defaults": {
+    "marker": "0x3146415a",
+    "marker_address": "0xa03d49d04",
+    "photo": "0x5f0",
+    "photo_address": "0xa03d49d08",
+    "video": "0x6f0",
+    "video_address": "0xa03d49d0c",
+    "note": "组件入口在首次冷启动装载时写入（sp-af-arena.json 的 init 段）。前端只读现值，不播种、不清洗。"
+  },
+  "domains": {
+    "photo": {
+      "w24": 0,
+      "page_id": "0x1ab",
+      "bit_table": {"va": "0x4327a528", "span_offset": "0x1090", "rows": 10},
+      "row_id_table": {"va": "0x4327a500", "span_offset": "0x1068"},
+      "row_records": {"span_offset": "0xe5c", "count": 10}
+    },
+    "video": {
+      "w24": 1,
+      "page_id": "0x1b1",
+      "bit_table": {"va": "0x4327a92c", "span_offset": "0x1494", "rows": 7},
+      "row_id_table": {"va": "0x4327a910", "span_offset": "0x1478"},
+      "row_records": {"span_offset": "0x130c", "count": 7}
+    }
+  },
+  "source": {
+    "vendor": "vendor/SP-z8-spd-v36lite",
+    "spans": "data/af0447-spans-lite.json",
+    "spans_sha256": "3fceb7fc1a269e9db3600f9a32e6d40a6708c49e217b009e102854e9db6fe2ad",
+    "page_data": {"file_offset": "0x3119498", "va": "0x43279498", "bytes": 5564},
+    "row_record": {"bytes": 44, "text": 0, "row_id": 24, "note": "页面的行记录 44 字节：加 0 是原厂文本 ID，加 0x18 是行 ID。行记录的顺序与行 ID 表相同，位表与行 ID 表逐项平行。"},
+    "engine_gate": {
+      "va": "0x40f41100",
+      "end": "0x40f41204",
+      "bytes": 260,
+      "span_offset": "0x7fe4",
+      "big_span": {"file_offset": "0xdd911c", "va": "0x40f3911c"}
+    },
+    "locale": {
+      "stock_main_sha256": "2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e3853",
+      "languages": 36,
+      "strings": 3136,
+      "table_directory_file": "0x311c5a0",
+      "blob_directory_file": "0x387af58",
+      "label_language": 8,
+      "reference_language": 1
+    }
+  },
+  "gate_modes": [
+    {"mode": 1, "domain": "both", "bit": "0x1"},
+    {"mode": 2, "domain": "photo", "sub_mode": 0, "bit": "0x2"},
+    {"mode": 2, "domain": "photo", "sub_mode": 1, "bit": "0x4"},
+    {"mode": 2, "domain": "photo", "sub_mode": 2, "bit": "0x8"},
+    {"mode": 3, "domain": "both", "bit": "0x10"},
+    {"mode": 4, "domain": "both", "bit": "0x20"},
+    {"mode": 5, "domain": "photo", "bit": "0x100"},
+    {"mode": 6, "domain": "both", "bit": "0x400"},
+    {"mode": 11, "domain": "video", "bit": "0x200"},
+    {"mode": 12, "domain": "both", "bit": "0x40"},
+    {"mode": 13, "domain": "both", "bit": "0x80"}
+  ],
+  "rows": [
+    {
+      "bit": "0x1",
+      "domains": ["photo", "video"],
+      "photo": {"row_id": "0x350e", "text": "0x2d7", "mode": 1},
+      "video": {"row_id": "0x3510", "text": "0x2d7", "mode": 1},
+      "label": "单点AF",
+      "label_en": "Single-point AF",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x2",
+      "domains": ["photo"],
+      "photo": {"row_id": "0x350a", "text": "0x6f4", "mode": 2, "sub_mode": 0},
+      "video": null,
+      "label": "动态区域AF(S)",
+      "label_en": "Dynamic-area AF (S)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x4",
+      "domains": ["photo"],
+      "photo": {"row_id": "0x350b", "text": "0x6f5", "mode": 2, "sub_mode": 1},
+      "video": null,
+      "label": "动态区域AF(M)",
+      "label_en": "Dynamic-area AF (M)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x8",
+      "domains": ["photo"],
+      "photo": {"row_id": "0x350c", "text": "0x6f6", "mode": 2, "sub_mode": 2},
+      "video": null,
+      "label": "动态区域AF(L)",
+      "label_en": "Dynamic-area AF (L)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x10",
+      "domains": ["photo", "video"],
+      "photo": {"row_id": "0x3507", "text": "0x5a4", "mode": 3},
+      "video": {"row_id": "0x3511", "text": "0x5a4", "mode": 3},
+      "label": "宽区域AF(S)",
+      "label_en": "Wide-area AF (S)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x20",
+      "domains": ["photo", "video"],
+      "photo": {"row_id": "0x3508", "text": "0x5a5", "mode": 4},
+      "video": {"row_id": "0x3512", "text": "0x5a5", "mode": 4},
+      "label": "宽区域AF(L)",
+      "label_en": "Wide-area AF (L)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x40",
+      "domains": ["photo", "video"],
+      "photo": {"row_id": "0x35b1", "text": "0x7ec", "mode": 12},
+      "video": {"row_id": "0x35b3", "text": "0x7ec", "mode": 12},
+      "label": "宽区域AF(C1)",
+      "label_en": "Wide-area AF (C1)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x80",
+      "domains": ["photo", "video"],
+      "photo": {"row_id": "0x35b2", "text": "0x7ed", "mode": 13},
+      "video": {"row_id": "0x35b4", "text": "0x7ed", "mode": 13},
+      "label": "宽区域AF(C2)",
+      "label_en": "Wide-area AF (C2)",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x100",
+      "domains": ["photo"],
+      "photo": {"row_id": "0x350d", "text": "0x2d8", "mode": 5},
+      "video": null,
+      "label": "3D跟踪",
+      "label_en": "3D-tracking",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x200",
+      "domains": ["video"],
+      "photo": null,
+      "video": {"row_id": "0x3513", "text": "0x1ee", "mode": 11},
+      "label": "对象跟踪AF",
+      "label_en": "Subject-tracking AF",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    },
+    {
+      "bit": "0x400",
+      "domains": ["photo", "video"],
+      "photo": {"row_id": "0x3509", "text": "0x2d9", "mode": 6},
+      "video": {"row_id": "0x3514", "text": "0x2d9", "mode": 6},
+      "label": "自动区域AF",
+      "label_en": "Auto-area AF",
+      "evidence": {"doc": "docs/plugins/sp_af-addresses.md", "section": "结论一：引擎门是提取代码里唯一的掩码读取路径"}
+    }
+  ],
+  "row_rule": "on when the bit is set in any covered domain; a toggle sets or clears every covered domain bit in one write",
+  "master_switch": null,
+  "filter": {
+    "photo": "raw & 0x5ff",
+    "video": "raw & 0x6f1",
+    "read": "TABLE binding 0xa03d49d08 (8 bytes, FX_BIND_READ) through FX_BIND_COPY, then filtered per domain",
+    "write": "read before write (Ruling T7-2): each toggle first re-reads the two words through the TABLE binding (one FX_BIND_COPY of 8 bytes), applies the row's bit change onto the fresh words, then fx_sdk_call_frame with the two new words; the handler ANDs each with its bit set, direct-writes 0xa03d49d08 and 0xa03d49d0c and returns the filtered pair; the module reads back once more after an accepted write",
+    "zero_is_valid": true,
+    "publish_sanitize": false,
+    "note": "两域各自过滤，互不影响。全零合法（用户全关）。0xFFFFFFFF 过滤后是 0x5FF 与 0x6F1。读侧过滤只用于显示，不回写内存。写前必须重读：设置块的整块恢复会在两次读之间改写这两个字，页面不能把上一次读到的旧位写回去（Ruling T7-2，tests/test_sp_af_module.c 与 tests/test_sp_af_module_core.c 的恢复场景）。"
+  },
+  "paths": {
+    "entry_offset": "0x3e0",
+    "handler_offset": "0x4a0",
+    "read": {
+      "kind": "FX_BIND_TABLE",
+      "abi": "FX_CALL_BYTES",
+      "flags": "FX_BIND_READ",
+      "bytes": 8,
+      "address": "0xa03d49d08",
+      "name": "sp_af.mask",
+      "call": {
+        "operation": "FX_S_PLATFORM",
+        "op": "FX_BIND_COPY",
+        "offset": 0,
+        "count": 8,
+        "note": "src/platform.c 的 binding() 按 arg[0] 分发。FX_BIND_COPY 的 arg[1] 是租约，arg[2] 是表内偏移，arg[3] 是字节数。表绑定不能走 FX_BIND_CALL（那条路把 arg[2] 当子操作，核心对 TABLE 绑定返回 FX_CAPABILITY），tests/test_sp_af_module_core.c 对真实核心钉住这一点。"
+      }
+    },
+    "write": {
+      "kind": "FX_BIND_FUNCTION",
+      "abi": "FX_CALL_AAPCS64",
+      "bytes": 0,
+      "flags": 0,
+      "address": "0x409b04a0",
+      "name": "sp_af.write",
+      "prelude": {"operation": "FX_S_PLATFORM", "op": "FX_BIND_COPY", "offset": 0, "count": 8, "note": "每次写之前先做一次与 read.call 相同的读，再把该行的位改到刚读到的两个字上，然后才发调用帧。"},
+      "frame": {"abi": 1, "bytes": 560, "integer": ["photo word", "video word"]}
+    },
+    "note": "处理器地址是槽位加 0x4A0（sp-af-arena.json 的 write_handler 段）。槽位加 0x3E0 是组件入口，由装载器经胶囊 entry 字段调用，前端不绑定它。"
+  },
+  "evidence": {
+    "doc": "docs/plugins/sp_af-addresses.md",
+    "section": "写入处理器与调用约定"
+  }
+}
