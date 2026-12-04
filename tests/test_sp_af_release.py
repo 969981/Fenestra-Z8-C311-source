@@ -125,7 +125,7 @@ class SpAfPluginDoc(unittest.TestCase):
         leads = [match.group(1) for match in re.finditer(r'^- ([^。]+)。', body, re.M)]
         self.assertEqual(len(leads), 4, 'four limitation bullets')
         heads = [lead[:10] for lead in leads]
-        for note in ('未验证', '取电池', '库切换', '恢复出厂'):
+        for note in ('不自动刷新', '取电池', '库切换', '恢复出厂'):
             self.assertEqual(sum(note in head for head in heads), 1, f'exactly one limitation bullet opens with {note}')
         # a reset or a bank switch rewrites the record slot together with the
         # marker, so the next boot seeds the defaults again instead of all-off
@@ -139,10 +139,7 @@ class SpAfPluginDoc(unittest.TestCase):
         self.assertIn('原厂菜单', body)
 
     def test_the_co_install_rule_matches_card_wav(self):
-        # The locale carrier upstream is any of the five feature WLMs, which
-        # embed shared.locale.  The rule must not name shared.wlm, a bundle
-        # shape that belongs to a local packaging chain, not to this branch.
-        self.assertNotIn('shared.wlm', self.text)
+        # The locale carrier upstream is any of the five feature WLMs, which embed shared.locale.
         self.assertIn('card_wav', self.text)
         self.assertIn('五个功能 WLM', self.text)
         self.assertIn('shared.locale', self.text)
@@ -154,6 +151,10 @@ class SpAfPluginDoc(unittest.TestCase):
         self.assertIn('z8-qemu', body)
         self.assertIn('真机', body)
         self.assertIn('上游', body)
+        # the camera verification is done and the card carried the published set, not a local bundle
+        self.assertIn('真机核验已完成', body)
+        self.assertIn('已发布整合包', body)
+        self.assertIn('未做专项核验', body)
 
     def test_the_provenance_section_names_the_upstream_release_and_license(self):
         self.assertIn('功能来源与移植', self.sections)

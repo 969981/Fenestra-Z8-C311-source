@@ -133,13 +133,13 @@
     },
     {
       "path": "docs/plugins/sp_af-test-record.md",
-      "bytes": 20836,
-      "sha256": "1fd74bd7baadc90ff963c88d139c7cabf0f558df44015c0dcd4f0d2f8d16f265"
+      "bytes": 22395,
+      "sha256": "a92a641bf8e5934b7e8fe6e9ef786fdec208eb3ba2353b3a220a9d1f04b26db4"
     },
     {
       "path": "docs/plugins/sp_af.md",
-      "bytes": 5168,
-      "sha256": "aa8b63db79289320f052286b77f5e70c6dd95018c1208fc7c1573bca40c41426"
+      "bytes": 5482,
+      "sha256": "92f78180a53c8bf2d8498773a2ea20b689164d0ad0456c2b571bdc12b42202d8"
     },
     {
       "path": "docs/porting.md",
@@ -3213,8 +3213,8 @@
     },
     {
       "path": "tests/test_sp_af_release.py",
-      "bytes": 14255,
-      "sha256": "8f9dbfab11d852286efaed745519466bf816c6b6f2ba408c8c325fab6336da2c"
+      "bytes": 14515,
+      "sha256": "b2354f86d9529f52e899e1bdf33aab38b7a9ea3d611b76ecf8e3396a6ccaa8ea"
     },
     {
       "path": "tests/test_sp_af_vendor.py",
