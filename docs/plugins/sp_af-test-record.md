@@ -23,7 +23,7 @@
 | 测试插件 | 第一步冒烟用的是 `build/sp-af-task7-fix-final/sp_af.wlm`，16459 字节，SHA-256 `b99351a7…`，这是裁定 U-4 换序之前的产物。现在待刷真机的最终件是 `build/sp-af-u4-final/sp_af.wlm`，16462 字节，SHA-256 `99b33dfd…`，两件的差别见「裁定 U-4 之后的最终件」一节 |
 | 插件计划 | `build/sp-af-u4-final/sp_af.fnc`，解码出 18 条记录，入口 `0x409B03E0`（第一步冒烟时用的是 `build/sp-af-task7-fix-final/sp_af.fnc`，18 条记录与入口相同） |
 
-卡 A 是 shared.wlm 形态的 10 文件卡集：`build/shared-wlm-chain/final/FENESTRA/` 的 9 个 WLM 加 `sp_af.wlm`，都放在卡根目录的 `FENESTRA/`。这 9 个家族文件与上一轮九文件冒烟用的 `wlm-native-002-card.raw` 里的文件逐字节相同。卡 B 是 2026-11-26 整合包的 8 个发布件加 `sp_af.wlm`，8 个发布件与 `build/release-check/MANIFEST.json` 一致。两张卡都在写入前算过每个文件的哈希，写完再从卡里读回来核对，`fsck.exfat -n` 干净。卡 A 的回执在 `z8-qemu/.local/sp-af-card-001-receipt.json`。
+卡 A 是 10 文件卡集：本地构建链 `build/shared-wlm-chain/final/FENESTRA/` 的 9 个 WLM 加 `sp_af.wlm`，都放在卡根目录的 `FENESTRA/`。这条构建链只在本地环境存在，不在本仓库里；它把共享组件打成一个单独的文件，已发布整合包则把共享组件内嵌在五个功能 WLM 里。这 9 个家族文件与上一轮九文件冒烟用的 `wlm-native-002-card.raw` 里的文件逐字节相同。卡 B 是 2026-11-26 整合包的 8 个发布件加 `sp_af.wlm`，8 个发布件与 `build/release-check/MANIFEST.json` 一致。两张卡都在写入前算过每个文件的哈希，写完再从卡里读回来核对，`fsck.exfat -n` 干净。卡 A 的回执在 `z8-qemu/.local/sp-af-card-001-receipt.json`。
 
 卡的 `FENESTRA/` 目录由脚本直接写 exFAT 元数据生成（`inject_exfat.py`），没有挂载，没有 root。目录项格式与上一轮的卡逐字节相同，名字哈希的算法用相机固件自己建目录时留下的四个目录项核对过。
 
@@ -74,7 +74,7 @@
 
 时间从仿真器宿主时钟换算到虚拟秒，换算的起点是估计值，误差约 ±15 毫秒。
 
-整片内存搜索（`sp-af-diag-003`，984 个 1 MiB 块）里没有任何 WLM 文件头，也没有 `sp_af.wlm`、`shared.wlm` 等文件名，只有核心自己拼的路径串 `FENESTRA`。这证实装载任务在超时前没有读到过卡。
+整片内存搜索（`sp-af-diag-003`，984 个 1 MiB 块）里没有任何 WLM 文件头，也没有 `sp_af.wlm` 等文件名，只有核心自己拼的路径串 `FENESTRA`。这证实装载任务在超时前没有读到过卡。
 
 这个结果不针对 `sp_af`。家族的记录同样一条都没装进去。上一轮九文件卡集的会话 `wlm-native-002` 用的是同样的底座和启动方式。按这个机制推断，那次会话里的插件也不会装进去，这一点没有回到那次会话里取证。发布说明草稿里「用 cold-retry3 底座加九文件卡集跑了一次完整会话」这句话只对会话层面成立。
 
@@ -179,17 +179,17 @@ z8-qemu 里还能做的：
 
 ## 复现
 
-在 `z8-qemu/` 下执行，`R` 是源码目录。先做卡，再启动会话。下面的命令用的是裁定 U-4 之后的最终件；镜像文件已存在时换一个新文件名。第一步冒烟的 7 次会话用的是卡 A 的第一版镜像 `sp-af-card-001.raw`（旧件 `b99351a7…`，回执 `sp-af-card-001-receipt.json`），新件的会话用 `sp-af-card-003.raw`：
+在 `z8-qemu/` 下执行，`R` 是源码目录。先做卡，再启动会话。下面的命令用的是裁定 U-4 之后的最终件；镜像文件已存在时换一个新文件名。第一步冒烟的 7 次会话用的是卡 A 的第一版镜像 `sp-af-card-001.raw`（旧件 `b99351a7…`，回执 `sp-af-card-001-receipt.json`），新件的会话用 `sp-af-card-003.raw`（本地家族卡集）。下面的复现命令改用卡 B 的形态：`build/release-check/FENESTRA/` 里的 9 个文件，其中 `sp_af.wlm` 与最终件逐字节相同。装载在读卡之前就超时（见「冷启动装载超时」一节），卡集形态不影响会话结果：
 
 ```sh
 source .local/env.sh
 .local/venv/bin/python $R/scripts/inject_exfat.py \
-  --source $R/build/shared-wlm-chain/final/FENESTRA --source $R/build/sp-af-u4-final/sp_af.wlm \
-  --card .local/sp-af-card-003.raw --receipt .local/sp-af-card-003-receipt.json
+  --source $R/build/release-check/FENESTRA \
+  --card .local/sp-af-card-004.raw --receipt .local/sp-af-card-004-receipt.json
 .local/venv/bin/python $R/scripts/sp_af_session.py \
   --main $R/inputs/cold-retry3-main.bin \
   --main-sha256 0e0114267ef82caf78b7795a470192b434528ec0f4a8a6b031d1a003c4c63dfd \
-  --card .local/sp-af-card-003.raw --output .local/runs/<新目录> --port 8793 --hold-virtual 15 \
+  --card .local/sp-af-card-004.raw --output .local/runs/<新目录> --port 8793 --hold-virtual 15 \
   --plan $R/build/sp-af-u4-final/sp_af.fnc --repo $R --label <标签> --state-probe
 ```
 
@@ -197,7 +197,7 @@ source .local/env.sh
 
 ```sh
 .local/venv/bin/python $R/scripts/audit_card.py \
-  --card .local/sp-af-card-003.raw --receipt .local/sp-af-card-003-receipt.json --output .local/runs/<新目录>/card-audit.json
+  --card .local/sp-af-card-004.raw --receipt .local/sp-af-card-004-receipt.json --output .local/runs/<新目录>/card-audit.json
 ```
 
 `sp_af_session.py` 在启动就绪并保持 `--hold-virtual` 虚拟秒后自己结束会话。要做交互核验时把 `--hold-virtual` 和 `--seconds` 调大。

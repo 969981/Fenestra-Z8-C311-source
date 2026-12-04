@@ -4,7 +4,7 @@
 
 配套 Nikon Z 8 C3.11 的 `cold-retry3` 底座。`sp_af.wlm` 不在已发布的整合包里，目前只能按[本地构建](../z8-build.zh-CN.md#sp-单点-af-拍摄对象侦测)自行生成，产物 SHA-256 应为 `99b33dfd2489320bde8673df445c6575c9a68ebc1722ca9fab6085b92cdda5e6`。构建完成后，把 `sp_af.wlm` 复制到卡根目录的 `FENESTRA/`，再完整冷启动。[安装和停用](../z8-usage.zh-CN.md#安装插件)
 
-`sp_af.wlm` 的安装规则与 `card_wav` 等独立插件相同：卡上要有 `shared.wlm` 和至少一个功能插件。卡上只有 `sp_af.wlm` 时，冷启动装载失败。
+`sp_af.wlm` 的安装规则与 `card_wav` 等独立插件相同：卡上还要有五个功能 WLM（`framing`、`prores`、`h265`、`log_colour`、`photo_tools`）之一。冷启动装载要求 WLM 组合里有 `shared.locale` 组件，这五个功能 WLM 内嵌它，独立插件都不携带。卡上只有 `sp_af.wlm` 时，冷启动装载失败。
 
 ## 功能
 

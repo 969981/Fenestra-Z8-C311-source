@@ -139,8 +139,13 @@ class SpAfPluginDoc(unittest.TestCase):
         self.assertIn('原厂菜单', body)
 
     def test_the_co_install_rule_matches_card_wav(self):
-        self.assertIn('shared.wlm', self.text)
+        # The locale carrier upstream is any of the five feature WLMs, which
+        # embed shared.locale.  The rule must not name shared.wlm, a bundle
+        # shape that belongs to a local packaging chain, not to this branch.
+        self.assertNotIn('shared.wlm', self.text)
         self.assertIn('card_wav', self.text)
+        self.assertIn('五个功能 WLM', self.text)
+        self.assertIn('shared.locale', self.text)
         self.assertIn('装载失败', self.text)
 
     def test_the_verification_status_is_stated_honestly(self):

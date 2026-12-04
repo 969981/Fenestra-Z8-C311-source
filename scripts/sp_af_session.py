@@ -171,7 +171,7 @@ class EvidenceGuest(full_guest.Guest):
             for w in sorted(Path(args.wlm_dir).glob('*.wlm')):
                 wlm_heads[w.name] = w.read_bytes()[:48]
         patterns = []
-        for name in ['sp_af.wlm', 'shared.wlm', 'framing.wlm', 'card_wav.wlm', 'FENESTRA']:
+        for name in ['sp_af.wlm', 'framing.wlm', 'card_wav.wlm', 'FENESTRA']:
             patterns.append(('UTF-16LE name ' + name, name.encode('utf-16le'), 8))
             patterns.append(('ASCII name ' + name, name.encode('ascii'), 8))
         for name, head in wlm_heads.items():

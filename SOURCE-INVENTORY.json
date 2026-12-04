@@ -133,13 +133,13 @@
     },
     {
       "path": "docs/plugins/sp_af-test-record.md",
-      "bytes": 20447,
-      "sha256": "c1a621c594a2fc3f2869f3f46ecb5ef5a729169449d324edc7d466d56371c498"
+      "bytes": 20836,
+      "sha256": "1fd74bd7baadc90ff963c88d139c7cabf0f558df44015c0dcd4f0d2f8d16f265"
     },
     {
       "path": "docs/plugins/sp_af.md",
-      "bytes": 4995,
-      "sha256": "e8028345bf07c35cdf028a8dd66a585bcdcb194459dd4ab6d7cd736bfd372142"
+      "bytes": 5168,
+      "sha256": "aa8b63db79289320f052286b77f5e70c6dd95018c1208fc7c1573bca40c41426"
     },
     {
       "path": "docs/porting.md",
@@ -1893,8 +1893,8 @@
     },
     {
       "path": "scripts/sp_af_session.py",
-      "bytes": 26965,
-      "sha256": "10f0c6a98e8f9b33a89a82b68edf0cb5bb65a6247dbeb33ca48fe70d34261d7c"
+      "bytes": 26951,
+      "sha256": "167733c954fa6686eeaf7b1f1a7b758686e32e9b3fbf6ab96390dcc8f4bbb03a"
     },
     {
       "path": "src/accounting.c",
@@ -3213,8 +3213,8 @@
     },
     {
       "path": "tests/test_sp_af_release.py",
-      "bytes": 13919,
-      "sha256": "748136de2ab1bea1c6854d9e1c9284e06f93a3148dd5a8a53b233ffc901d36e2"
+      "bytes": 14255,
+      "sha256": "8f9dbfab11d852286efaed745519466bf816c6b6f2ba408c8c325fab6336da2c"
     },
     {
       "path": "tests/test_sp_af_vendor.py",
